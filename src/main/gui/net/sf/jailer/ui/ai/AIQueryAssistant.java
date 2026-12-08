@@ -22,6 +22,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.MalformedURLException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
@@ -549,6 +550,9 @@ public class AIQueryAssistant {
                 case OLLAMA:
                     result = fetchOllamaContextWindow(base, config.model);
                     break;
+                case AIMLAPI:
+                    result = fetchAimlApiContextWindow(base, config.model);
+                    break;
                 default:
                     break;
             }
@@ -574,6 +578,26 @@ public class AIQueryAssistant {
             for (JsonNode m : data) {
                 if (model.equals(m.path("id").asText())) {
                     JsonNode cl = m.path("context_length");
+                    if (cl.isNumber()) return cl.intValue();
+                }
+            }
+        }
+        return null;
+    }
+
+    // The AI/ML API model list is public, so no API key is sent with this request.
+    private static Integer fetchAimlApiContextWindow(String base, String model) throws IOException {
+        JsonNode resp = getJson(base + "/v1/models", null, false);
+        if (resp == null) return null;
+        JsonNode data = resp.path("data");
+        if (data.isArray()) {
+            for (JsonNode m : data) {
+                boolean matches = model.equals(m.path("id").asText());
+                for (JsonNode alias : m.path("aliases")) {
+                    matches |= model.equals(alias.asText());
+                }
+                if (matches) {
+                    JsonNode cl = m.path("info").path("contextLength");
                     if (cl.isNumber()) return cl.intValue();
                 }
             }
@@ -807,6 +831,23 @@ public class AIQueryAssistant {
         }
     }
 
+    static final String AIMLAPI_HOST = "api.aimlapi.com";
+
+    // A request that started at the AI/ML API host may only be redirected to that same host,
+    // so that the API key is never re-sent to a third party. Other endpoints keep their behavior.
+    static boolean mayForwardCredentials(String fromUrl, String location) {
+        try {
+            URL from = new URL(fromUrl);
+            if (!AIMLAPI_HOST.equalsIgnoreCase(from.getHost())) {
+                return true;
+            }
+            URL to = new URL(from, location);
+            return AIMLAPI_HOST.equalsIgnoreCase(to.getHost()) && to.getProtocol().equalsIgnoreCase(from.getProtocol());
+        } catch (MalformedURLException e) {
+            return false;
+        }
+    }
+
     private static JsonNode postWithHttpURLConnection(String apiUrl, String apiKey,
             byte[] bodyBytes, boolean isAnthropic, boolean isResponsesApi, String expectedPath, AtomicReference<Runnable> abortRef) throws IOException {
         String currentUrl = apiUrl;
@@ -856,6 +897,10 @@ public class AIQueryAssistant {
                     String location = conn.getHeaderField("Location");
                     if (location == null) {
                         throw new IOException("Redirect without Location header\n  URL: " + currentUrl);
+                    }
+                    if (!mayForwardCredentials(currentUrl, location)) {
+                        throw new IOException("Refusing to send the API key to another host on redirect\n  URL: " + currentUrl
+                                + "\n  Location: " + location);
                     }
                     currentUrl = location;
                     continue;

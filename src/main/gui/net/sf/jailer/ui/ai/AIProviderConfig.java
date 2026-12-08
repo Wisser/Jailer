@@ -40,7 +40,13 @@ public class AIProviderConfig {
             "Ollama",
             "http://localhost:11434/v1/chat/completions",
             "llama3.2",
-            false);
+            false),
+        // Appended rather than inserted: the ordinal is recorded in the usage statistics.
+        AIMLAPI(
+            "AI/ML API",
+            "https://api.aimlapi.com/v1/chat/completions",
+            "google/gemma-3-27b-it",
+            true);
 
         public final String displayName;
         public final String defaultApiUrl;
