@@ -61,9 +61,6 @@ public class AIProviderPanel extends JPanel {
     static final String SETTING_API_KEY_PREFIX  = "AiApiKey_";
     static final String SETTING_MAX_TOKENS      = "AiMaxTokens";
 
-    /** Provider preselected when no provider has been saved yet. A saved choice always wins. */
-    static final ProviderType DEFAULT_PROVIDER = ProviderType.AIMLAPI;
-
     private static final StringObfuscator STRING_OBFUSCATOR = new StringObfuscator();
 
     private final JComboBox<ProviderType> providerCombo;
@@ -428,7 +425,7 @@ public class AIProviderPanel extends JPanel {
             } catch (IllegalArgumentException ignored) {
             }
         }
-        return DEFAULT_PROVIDER;
+        return ProviderType.OPENROUTER; 
     }
 
     private int loadMaxTokens() {

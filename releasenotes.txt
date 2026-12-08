@@ -1,3 +1,13 @@
+17.3.5
+  - New "AI/ML API" provider (OpenAI-compatible endpoint https://api.aimlapi.com/v1/chat/completions, Bearer key).
+
+17.3.4
+  - AI Query Assistant: works with newer OpenAI models (o-series, GPT-5 and later), which
+     reject "max_tokens" and failed with "Unsupported parameter: 'max_tokens'". Requests to
+     api.openai.com and Azure OpenAI now send "max_completion_tokens"; other OpenAI-compatible
+     endpoints keep "max_tokens", and a request rejected for either field name is retried once
+     with the other.
+
 17.3.3
   - BLOB viewing
     - One click opens the content in the viewer: PDF documents page by page with zoom,

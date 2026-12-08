@@ -131,10 +131,6 @@ public class AIMLAPIProviderTest extends TestCase {
         assertEquals(3, ProviderType.OLLAMA.ordinal());
     }
 
-    public void testDefaultProviderForFreshInstallations() {
-        assertEquals(ProviderType.AIMLAPI, AIProviderPanel.DEFAULT_PROVIDER);
-    }
-
     public void testRedirectRules() {
         String chat = "https://api.aimlapi.com/v1/chat/completions";
         assertTrue(AIQueryAssistant.mayForwardCredentials(chat, "https://api.aimlapi.com/v2/chat/completions"));
