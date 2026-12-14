@@ -4559,16 +4559,62 @@ public abstract class Desktop extends JDesktopPane {
 	}
 
 	/**
-	 * For concurrent reload of rows.
+	 * Monitor notified on every insertion into {@link #runnableQueue} or
+	 * {@link #lobScanQueue}. The {@link #LOB_SCAN_WORKER} serves both queues and
+	 * waits on it (instead of polling) while both are empty.
 	 */
-	public static final PriorityBlockingQueue<RunnableWithPriority> runnableQueue = new PriorityBlockingQueue<RunnableWithPriority>(100,
-		new Comparator<RunnableWithPriority>() {
+	private static final Object WORKER_SIGNAL = new Object();
+
+	/**
+	 * Orders by descending priority.
+	 */
+	private static final Comparator<RunnableWithPriority> BY_PRIORITY = new Comparator<RunnableWithPriority>() {
+		@Override
+		public int compare(RunnableWithPriority o1,	RunnableWithPriority o2) {
+			return o2.getPriority() - o1.getPriority();
+		}
+	};
+
+	/**
+	 * A priority queue that notifies {@link #WORKER_SIGNAL} on every insertion
+	 * ({@link PriorityBlockingQueue#add} and {@link PriorityBlockingQueue#put}
+	 * delegate to {@link #offer}).
+	 */
+	private static PriorityBlockingQueue<RunnableWithPriority> createSignalingQueue() {
+		return new PriorityBlockingQueue<RunnableWithPriority>(100, BY_PRIORITY) {
+			private static final long serialVersionUID = 1L;
 
 			@Override
-			public int compare(RunnableWithPriority o1,	RunnableWithPriority o2) {
-				return o2.getPriority() - o1.getPriority();
+			public boolean offer(RunnableWithPriority e) {
+				boolean result = super.offer(e);
+				synchronized (WORKER_SIGNAL) {
+					WORKER_SIGNAL.notifyAll();
+				}
+				return result;
 			}
-		});
+		};
+	}
+
+	/**
+	 * For concurrent reload of rows.
+	 */
+	public static final PriorityBlockingQueue<RunnableWithPriority> runnableQueue = createSignalingQueue();
+
+	/**
+	 * Passive background LOB work of the data browser (BLOB content type, single-entry
+	 * ZIP type, button thumbnails). Served only by {@link #LOB_SCAN_WORKER}
+	 * ("PQueue-Worker-1"), and only while {@link #runnableQueue} is empty - so it never
+	 * delays interactive work and never uses more than that one worker's connection.
+	 * Within this queue, higher priority comes first (e.g. a details view's request
+	 * before the main table's background scans).
+	 */
+	public static final PriorityBlockingQueue<RunnableWithPriority> lobScanQueue = createSignalingQueue();
+
+	/**
+	 * Index of the {@link #runnableQueue} worker that additionally serves
+	 * {@link #lobScanQueue}.
+	 */
+	private static final int LOB_SCAN_WORKER = 0;
 
 	static boolean noArrangeLayoutOnNewTableBrowser = false;
 	static boolean noArrangeLayoutOnNewTableBrowserWithAnchor = false;
@@ -4802,13 +4848,25 @@ public abstract class Desktop extends JDesktopPane {
 	static {
 		// initialize listeners for #runnableQueue
 		for (int i = 0; i < MAX_CONCURRENT_CONNECTIONS; ++i) {
+			final boolean servesLobScanQueue = i == LOB_SCAN_WORKER;
 			Thread t = new Thread(new Runnable() {
 				@Override
 				public void run() {
 					for (;;) {
 						RunnableWithPriority take = null;
 						try {
-							take = runnableQueue.take();
+							if (servesLobScanQueue) {
+								// regular work first, then LOB scans; wait (no polling) while
+								// both queues are empty - every insertion notifies WORKER_SIGNAL.
+								synchronized (WORKER_SIGNAL) {
+									while ((take = runnableQueue.poll()) == null
+											&& (take = lobScanQueue.poll()) == null) {
+										WORKER_SIGNAL.wait();
+									}
+								}
+							} else {
+								take = runnableQueue.take();
+							}
 							take.run();
 						} catch (InterruptedException e) {
 							// ignore

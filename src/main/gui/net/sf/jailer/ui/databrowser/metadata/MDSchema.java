@@ -393,7 +393,8 @@ public class MDSchema extends MDObject {
 	 * @param metaDataLoad
 	 *            loads the meta data
 	 * @param queueID
-	 *            queue-ID. 0 for cheap loads, 1 for heavy loads
+	 *            queue-ID. 0 for cheap loads, 1 for heavy loads, 2 for the metadata
+	 *            panel's table loads. Each queue is served by a single thread.
 	 */
 	public static void loadMetaData(Runnable metaDataLoad, int queueID) {
 		loadMetaDataQueues[queueID].add(metaDataLoad);

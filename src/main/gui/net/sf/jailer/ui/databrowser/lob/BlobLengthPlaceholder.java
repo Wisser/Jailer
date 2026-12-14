@@ -16,6 +16,7 @@
 package net.sf.jailer.ui.databrowser.lob;
 
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import javax.swing.ImageIcon;
 
@@ -36,17 +37,49 @@ public final class BlobLengthPlaceholder implements LobValue {
 	/** The BLOB's length in bytes, or -1 if it could not be determined. */
 	public final long length;
 
+	/**
+	 * How often a background request (type scan, thumbnail fetch, single-entry
+	 * scan) may fail before it is given up for good. A cancellation (e.g. the
+	 * table was reloaded while the request was still queued) does not count.
+	 */
+	public static final int MAX_ATTEMPTS = 3;
+
+	/**
+	 * State of one kind of background request: whether one is queued/in flight
+	 * or has delivered its result, and how often it has failed so far.
+	 */
+	private static final class Request {
+		private final AtomicBoolean requested = new AtomicBoolean();
+		private final AtomicInteger failures = new AtomicInteger();
+
+		boolean mark() {
+			return requested.compareAndSet(false, true);
+		}
+
+		void release() {
+			requested.set(false);
+		}
+
+		boolean releaseAfterFailure() {
+			if (failures.incrementAndGet() >= MAX_ATTEMPTS) {
+				return false;
+			}
+			requested.set(false);
+			return true;
+		}
+	}
+
 	private volatile LobContentType guessedType;
 
-	private final AtomicBoolean typeRequested = new AtomicBoolean();
+	private final Request typeRequest = new Request();
 
 	private volatile ImageIcon thumbnailIcon;
 
-	private final AtomicBoolean thumbnailRequested = new AtomicBoolean();
+	private final Request thumbnailRequest = new Request();
 
 	private volatile LobContentType singleEntryType;
 
-	private final AtomicBoolean singleEntryTypeRequested = new AtomicBoolean();
+	private final Request singleEntryTypeRequest = new Request();
 
 	public BlobLengthPlaceholder(long length) {
 		this.length = length;
@@ -54,12 +87,32 @@ public final class BlobLengthPlaceholder implements LobValue {
 
 	/**
 	 * Marks this placeholder as having a type scan in flight. Returns
-	 * <code>true</code> the first time it is called (the caller should start the
-	 * scan), <code>false</code> on every subsequent call (a scan is already
-	 * requested or has already completed).
+	 * <code>true</code> if no scan is queued, in flight or completed (the caller
+	 * should start the scan), <code>false</code> otherwise. A scan that ended
+	 * without a result can be released again via {@link #releaseRequest()} or
+	 * {@link #releaseAfterFailure()}.
 	 */
 	public boolean markRequested() {
-		return typeRequested.compareAndSet(false, true);
+		return typeRequest.mark();
+	}
+
+	/**
+	 * Releases a type scan that was cancelled before it delivered a result, so
+	 * the next render starts a new one. Does not count as a failure.
+	 */
+	public void releaseRequest() {
+		typeRequest.release();
+	}
+
+	/**
+	 * Releases a type scan that failed (e.g. a timeout on a slow database), so
+	 * the next render retries it - unless it has already failed
+	 * {@link #MAX_ATTEMPTS} times.
+	 *
+	 * @return <code>true</code> if released (a retry is possible)
+	 */
+	public boolean releaseAfterFailure() {
+		return typeRequest.releaseAfterFailure();
 	}
 
 	/**
@@ -78,12 +131,28 @@ public final class BlobLengthPlaceholder implements LobValue {
 
 	/**
 	 * Marks this placeholder as having a thumbnail fetch in flight (only done once
-	 * the guessed type is known to be an image). Returns <code>true</code> the
-	 * first time it is called (the caller should start the fetch),
-	 * <code>false</code> on every subsequent call.
+	 * the guessed type is known to be an image). Returns <code>true</code> if no
+	 * fetch is queued, in flight or completed (the caller should start the
+	 * fetch), <code>false</code> otherwise.
 	 */
 	public boolean markThumbnailRequested() {
-		return thumbnailRequested.compareAndSet(false, true);
+		return thumbnailRequest.mark();
+	}
+
+	/**
+	 * Releases a cancelled thumbnail fetch (see {@link #releaseRequest()}).
+	 */
+	public void releaseThumbnailRequest() {
+		thumbnailRequest.release();
+	}
+
+	/**
+	 * Releases a failed thumbnail fetch (see {@link #releaseAfterFailure()}).
+	 *
+	 * @return <code>true</code> if released (a retry is possible)
+	 */
+	public boolean releaseThumbnailRequestAfterFailure() {
+		return thumbnailRequest.releaseAfterFailure();
 	}
 
 	/**
@@ -105,11 +174,27 @@ public final class BlobLengthPlaceholder implements LobValue {
 	/**
 	 * Marks this placeholder as having a single-entry-type scan in flight (only
 	 * done once the guessed type is {@link LobContentType#ZIP}). Returns
-	 * <code>true</code> the first time it is called (the caller should start the
-	 * scan), <code>false</code> on every subsequent call.
+	 * <code>true</code> if no scan is queued, in flight or completed (the caller
+	 * should start the scan), <code>false</code> otherwise.
 	 */
 	public boolean markSingleEntryTypeRequested() {
-		return singleEntryTypeRequested.compareAndSet(false, true);
+		return singleEntryTypeRequest.mark();
+	}
+
+	/**
+	 * Releases a cancelled single-entry-type scan (see {@link #releaseRequest()}).
+	 */
+	public void releaseSingleEntryTypeRequest() {
+		singleEntryTypeRequest.release();
+	}
+
+	/**
+	 * Releases a failed single-entry-type scan (see {@link #releaseAfterFailure()}).
+	 *
+	 * @return <code>true</code> if released (a retry is possible)
+	 */
+	public boolean releaseSingleEntryTypeRequestAfterFailure() {
+		return singleEntryTypeRequest.releaseAfterFailure();
 	}
 
 	/**

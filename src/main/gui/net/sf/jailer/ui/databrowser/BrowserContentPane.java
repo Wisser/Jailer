@@ -223,7 +223,6 @@ import net.sf.jailer.ui.databrowser.lob.LobReader;
 import net.sf.jailer.ui.databrowser.lob.LobRetrievalCallback;
 import net.sf.jailer.ui.databrowser.lob.LobTypeDetector;
 import net.sf.jailer.ui.databrowser.lob.LobViewerPanel;
-import net.sf.jailer.ui.databrowser.metadata.MDSchema;
 import net.sf.jailer.ui.databrowser.metadata.MDTable;
 import net.sf.jailer.ui.databrowser.metadata.MetaDataSource;
 import net.sf.jailer.ui.databrowser.sqlconsole.ColumnsTable;
@@ -1944,7 +1943,16 @@ public abstract class BrowserContentPane extends javax.swing.JPanel implements P
 						Object lobCellContent = r.values[convertedColumnIndex];
 						if (lobCellContent instanceof BlobLengthPlaceholder) {
 							final BlobLengthPlaceholder placeholder = (BlobLengthPlaceholder) lobCellContent;
-							if (!measuringColumnWidths) {
+							// Checked before marking a request: while the primary key is not
+							// (yet) known, no scan is started and nothing is marked, so the
+							// next render can still start one once it is.
+							final boolean reloadable = isLobReloadable(r, convertedColumnIndex);
+							if (!measuringColumnWidths && reloadable) {
+								// A request that ends without a result is released again (see
+								// BlobLengthPlaceholder#releaseRequest/#releaseAfterFailure): on
+								// a slow database it may still be queued when the rows are
+								// reloaded (cancelled), or fail with a timeout - it must not
+								// leave the cell untyped for good.
 								if (placeholder.markRequested()) {
 									final Row scanRow = r;
 									final int scanColumn = convertedColumnIndex;
@@ -1954,6 +1962,13 @@ public abstract class BrowserContentPane extends javax.swing.JPanel implements P
 										pendingLobBackgroundScanContexts.remove(scanContext);
 										if (t != null) {
 											placeholder.setGuessedType(t);
+											rowsTable.repaint();
+										}
+									}, cancelled -> {
+										pendingLobBackgroundScanContexts.remove(scanContext);
+										if (cancelled) {
+											placeholder.releaseRequest();
+										} else if (placeholder.releaseAfterFailure()) {
 											rowsTable.repaint();
 										}
 									});
@@ -1971,6 +1986,13 @@ public abstract class BrowserContentPane extends javax.swing.JPanel implements P
 											placeholder.setThumbnailIcon(new ImageIcon(img));
 											rowsTable.repaint();
 										}
+									}, cancelled -> {
+										pendingLobBackgroundScanContexts.remove(iconContext);
+										if (cancelled) {
+											placeholder.releaseThumbnailRequest();
+										} else if (placeholder.releaseThumbnailRequestAfterFailure()) {
+											rowsTable.repaint();
+										}
 									});
 								}
 								if ((guessedType == LobContentType.ZIP || guessedType == LobContentType.GZIP) && placeholder.markSingleEntryTypeRequested()) {
@@ -1978,17 +2000,23 @@ public abstract class BrowserContentPane extends javax.swing.JPanel implements P
 									final int zipColumn = convertedColumnIndex;
 									final Object zipContext = new Object();
 									pendingLobBackgroundScanContexts.add(zipContext);
-									retrieveZipSingleEntryType(zipRow, zipColumn, zipContext, entryType -> {
+									retrieveZipSingleEntryType(zipRow, zipColumn, zipContext, LOB_BACKGROUND_SCAN_PRIORITY, entryType -> {
 										pendingLobBackgroundScanContexts.remove(zipContext);
 										if (entryType != null) {
 											placeholder.setSingleEntryType(entryType);
+											rowsTable.repaint();
+										}
+									}, cancelled -> {
+										pendingLobBackgroundScanContexts.remove(zipContext);
+										if (cancelled) {
+											placeholder.releaseSingleEntryTypeRequest();
+										} else if (placeholder.releaseSingleEntryTypeRequestAfterFailure()) {
 											rowsTable.repaint();
 										}
 									});
 								}
 							}
 							if (render instanceof JLabel) {
-								boolean reloadable = isLobReloadable(r, convertedColumnIndex);
 								render = buildBlobViewCell((JLabel) render, placeholder, reloadable);
 							}
 						}
@@ -9123,10 +9151,11 @@ public abstract class BrowserContentPane extends javax.swing.JPanel implements P
 	}
 
 	/**
-	 * Lower priority given to a purely passive/background type scan (e.g. the main
+	 * Lower priority given to a purely passive/background LOB scan (e.g. the main
 	 * data browser table opportunistically guessing the type of visible BLOB
-	 * placeholders) so it never delays interactive work (row loading, on-demand LOB
-	 * viewing, in-place editing), all of which use priority 100 or below.
+	 * placeholders). Such scans run on {@link Desktop#lobScanQueue} - one fixed
+	 * worker, only while no regular work is pending - and, within that queue,
+	 * after interactive requests (priority 100, e.g. from a details view).
 	 */
 	private static final int LOB_BACKGROUND_SCAN_PRIORITY = 1;
 
@@ -9143,21 +9172,38 @@ public abstract class BrowserContentPane extends javax.swing.JPanel implements P
 	private static final String LOB_NOT_RELOADABLE_TOOLTIP = "Full content cannot be reloaded (no primary key available for this result).";
 
 	/**
-	 * Same as {@link #retrieveLobContentType(Row, int, Object, java.util.function.Consumer)}.
-	 * Runs on {@link MDSchema#loadMetaData(Runnable, int)}'s queue 1 ("heavy
-	 * loads"), not the shared {@link Desktop#runnableQueue}, so this scan never
-	 * competes with interactive row-loading/LOB-viewing work. The
-	 * <code>priority</code> parameter is no longer used for dispatch (kept for
-	 * source compatibility with existing callers).
+	 * Same as {@link #retrieveLobContentType(Row, int, Object, java.util.function.Consumer)},
+	 * with an explicit priority. Runs on {@link Desktop#lobScanQueue}, which is
+	 * served only by one fixed worker ("PQueue-Worker-1") and only while
+	 * {@link Desktop#runnableQueue} is empty - so this scan never delays interactive
+	 * row-loading/LOB-viewing work and uses no connection beyond that worker's own.
 	 *
 	 * @param row              the row
 	 * @param columnModelIndex index into {@code row.values} / the source table's columns
 	 * @param context          cancellation context
-	 * @param priority         unused
+	 * @param priority         order within {@link Desktop#lobScanQueue} (higher first),
+	 *                         e.g. {@link #LOB_BACKGROUND_SCAN_PRIORITY} for passive scans
 	 * @param onResult         receives the guessed type (or <code>null</code>) on the EDT
 	 */
 	public void retrieveLobContentType(final Row row, final int columnModelIndex, final Object context,
 			final int priority, final java.util.function.Consumer<LobContentType> onResult) {
+		retrieveLobContentType(row, columnModelIndex, context, priority, onResult, null);
+	}
+
+	/**
+	 * Same as {@link #retrieveLobContentType(Row, int, Object, java.util.function.Consumer)},
+	 * but reports a scan that ended without a result to <code>onNoResult</code>
+	 * (on the EDT) instead of <code>onResult</code>: with <code>true</code> if it
+	 * was cancelled (e.g. the table was reloaded while the scan was still queued),
+	 * <code>false</code> if it failed (e.g. a timeout on a slow database). This
+	 * lets a caller that only scans once per cell (the main table renderer) retry
+	 * instead of keeping the placeholder untyped for good. With
+	 * <code>onNoResult == null</code>, a failure delivers <code>null</code> to
+	 * <code>onResult</code> and a cancellation delivers nothing.
+	 */
+	private void retrieveLobContentType(final Row row, final int columnModelIndex, final Object context,
+			final int priority, final java.util.function.Consumer<LobContentType> onResult,
+			final java.util.function.Consumer<Boolean> onNoResult) {
 		final Table type = getResultSetTypeForColumn(columnModelIndex);
 
 		boolean hasKey = isLobReloadable(row, columnModelIndex);
@@ -9187,10 +9233,14 @@ public abstract class BrowserContentPane extends javax.swing.JPanel implements P
 			return;
 		}
 
-		// queue 1 ("heavy loads") on MDSchema's own dedicated background threads,
-		// instead of the shared Desktop.runnableQueue - decouples this passive
-		// scan traffic from interactive row-loading/LOB-viewing work entirely.
-		MDSchema.loadMetaData(new Runnable() {
+		// Desktop.lobScanQueue: one fixed PQueue worker, only while no regular work is
+		// pending - decouples this passive scan traffic from interactive work.
+		Desktop.lobScanQueue.add(new RunnableWithPriority() {
+			@Override
+			public int getPriority() {
+				return priority;
+			}
+
 			@Override
 			public void run() {
 				final LobContentType[] result = new LobContentType[1];
@@ -9221,18 +9271,23 @@ public abstract class BrowserContentPane extends javax.swing.JPanel implements P
 					});
 				} catch (CancellationException ce) {
 					// cancelled (e.g. details view closed): no update
+					deliverNoResult(onNoResult, true);
 				} catch (final Throwable th) {
-					UIUtil.invokeLater(new Runnable() {
-						@Override
-						public void run() {
-							onResult.accept(null);
-						}
-					});
+					if (onNoResult != null) {
+						deliverNoResult(onNoResult, false);
+					} else {
+						UIUtil.invokeLater(new Runnable() {
+							@Override
+							public void run() {
+								onResult.accept(null);
+							}
+						});
+					}
 				} finally {
 					CancellationHandler.reset(context);
 				}
 			}
-		}, 1);
+		});
 	}
 
 	/**
@@ -9251,8 +9306,9 @@ public abstract class BrowserContentPane extends javax.swing.JPanel implements P
 	 * leading bytes. Delivers <code>null</code> to <code>onResult</code> (on the
 	 * EDT) if the archive holds more than one entry, no entry at all, or reading
 	 * it exceeds {@link #ZIP_ENTRY_SCAN_MAX_BYTES} before either can be
-	 * determined. Runs on {@link MDSchema#loadMetaData(Runnable, int)}'s queue 1
-	 * ("heavy loads"), not the shared {@link Desktop#runnableQueue}.
+	 * determined. Runs on {@link Desktop#lobScanQueue} (see
+	 * {@link #retrieveLobContentType(Row, int, Object, int, java.util.function.Consumer)}),
+	 * with interactive priority (100).
 	 *
 	 * @param row              the row
 	 * @param columnModelIndex index into {@code row.values} / the source table's columns
@@ -9261,6 +9317,18 @@ public abstract class BrowserContentPane extends javax.swing.JPanel implements P
 	 */
 	public void retrieveZipSingleEntryType(final Row row, final int columnModelIndex, final Object context,
 			final java.util.function.Consumer<LobContentType> onResult) {
+		retrieveZipSingleEntryType(row, columnModelIndex, context, 100, onResult, null);
+	}
+
+	/**
+	 * Same as {@link #retrieveZipSingleEntryType(Row, int, Object, java.util.function.Consumer)},
+	 * with an explicit priority within {@link Desktop#lobScanQueue}, reporting a scan
+	 * that ended without a result to <code>onNoResult</code>
+	 * (see {@link #retrieveLobContentType(Row, int, Object, int, java.util.function.Consumer, java.util.function.Consumer)}).
+	 */
+	private void retrieveZipSingleEntryType(final Row row, final int columnModelIndex, final Object context,
+			final int priority, final java.util.function.Consumer<LobContentType> onResult,
+			final java.util.function.Consumer<Boolean> onNoResult) {
 		final Table type = getResultSetTypeForColumn(columnModelIndex);
 
 		boolean hasKey = isLobReloadable(row, columnModelIndex);
@@ -9290,10 +9358,15 @@ public abstract class BrowserContentPane extends javax.swing.JPanel implements P
 			return;
 		}
 
-		// queue 1 ("heavy loads") on MDSchema's own dedicated background threads,
-		// instead of the shared Desktop.runnableQueue - this scan can read up to
-		// ZIP_ENTRY_SCAN_MAX_BYTES and should never compete with interactive work.
-		MDSchema.loadMetaData(new Runnable() {
+		// Desktop.lobScanQueue: one fixed PQueue worker, only while no regular work is
+		// pending - this scan can read up to ZIP_ENTRY_SCAN_MAX_BYTES and should never
+		// compete with interactive work.
+		Desktop.lobScanQueue.add(new RunnableWithPriority() {
+			@Override
+			public int getPriority() {
+				return priority;
+			}
+
 			@Override
 			public void run() {
 				final LobContentType[] result = new LobContentType[1];
@@ -9324,18 +9397,42 @@ public abstract class BrowserContentPane extends javax.swing.JPanel implements P
 					});
 				} catch (CancellationException ce) {
 					// cancelled (e.g. table reloaded/closed): no update
+					deliverNoResult(onNoResult, true);
 				} catch (final Throwable th) {
-					UIUtil.invokeLater(new Runnable() {
-						@Override
-						public void run() {
-							onResult.accept(null);
-						}
-					});
+					if (onNoResult != null) {
+						deliverNoResult(onNoResult, false);
+					} else {
+						UIUtil.invokeLater(new Runnable() {
+							@Override
+							public void run() {
+								onResult.accept(null);
+							}
+						});
+					}
 				} finally {
 					CancellationHandler.reset(context);
 				}
 			}
-		}, 1);
+		});
+	}
+
+	/**
+	 * Delivers to <code>onNoResult</code> (if not <code>null</code>), on the EDT,
+	 * that a background LOB request ended without a result.
+	 *
+	 * @param onNoResult receives <code>cancelled</code>, or <code>null</code>
+	 * @param cancelled  <code>true</code> if cancelled, <code>false</code> if failed
+	 */
+	private static void deliverNoResult(final java.util.function.Consumer<Boolean> onNoResult, final boolean cancelled) {
+		if (onNoResult == null) {
+			return;
+		}
+		UIUtil.invokeLater(new Runnable() {
+			@Override
+			public void run() {
+				onNoResult.accept(cancelled);
+			}
+		});
 	}
 
 	/**
@@ -9601,11 +9698,27 @@ public abstract class BrowserContentPane extends javax.swing.JPanel implements P
 	 * Same as {@link #retrieveLobImagePreview(Row, int, Object, int, int, Object, java.util.function.Consumer)},
 	 * but with an explicit {@link RunnableWithPriority} priority instead of the
 	 * default interactive priority (100). Use {@link #LOB_BACKGROUND_SCAN_PRIORITY}
-	 * for passive, non-interactive fetches (e.g. the main table's "View" button icon).
+	 * for passive, non-interactive fetches (e.g. the main table's "View" button icon):
+	 * their database re-read runs on {@link Desktop#lobScanQueue} instead.
 	 */
 	public void retrieveLobImagePreview(final Row row, final int columnModelIndex, final Object cellValue,
 			final int maxWidth, final int maxHeight, final int priority,
 			final Object context, final java.util.function.Consumer<java.awt.image.BufferedImage> onImage) {
+		retrieveLobImagePreview(row, columnModelIndex, cellValue, maxWidth, maxHeight, priority, context, onImage, null);
+	}
+
+	/**
+	 * Same as {@link #retrieveLobImagePreview(Row, int, Object, int, int, int, Object, java.util.function.Consumer)},
+	 * but reports a database re-read that ended without a result to
+	 * <code>onNoResult</code> (on the EDT) instead of <code>onImage</code>: with
+	 * <code>true</code> if it was cancelled, <code>false</code> if it failed. With
+	 * <code>onNoResult == null</code>, a failure delivers <code>null</code> to
+	 * <code>onImage</code> and a cancellation delivers nothing.
+	 */
+	private void retrieveLobImagePreview(final Row row, final int columnModelIndex, final Object cellValue,
+			final int maxWidth, final int maxHeight, final int priority,
+			final Object context, final java.util.function.Consumer<java.awt.image.BufferedImage> onImage,
+			final java.util.function.Consumer<Boolean> onNoResult) {
 		final Table type = getResultSetTypeForColumn(columnModelIndex);
 
 		String tn = null;
@@ -9679,7 +9792,12 @@ public abstract class BrowserContentPane extends javax.swing.JPanel implements P
 			return;
 		}
 
-		getRunnableQueue().add(new RunnableWithPriority() {
+		// a passive background fetch (the main table's button thumbnail) goes to
+		// Desktop.lobScanQueue (one fixed PQueue worker, only while no regular work is
+		// pending); an interactive preview stays on the regular queue.
+		final PriorityBlockingQueue<RunnableWithPriority> queue = priority == LOB_BACKGROUND_SCAN_PRIORITY
+				? Desktop.lobScanQueue : getRunnableQueue();
+		queue.add(new RunnableWithPriority() {
 			@Override
 			public int getPriority() {
 				return priority;
@@ -9716,13 +9834,18 @@ public abstract class BrowserContentPane extends javax.swing.JPanel implements P
 					});
 				} catch (CancellationException ce) {
 					// cancelled (e.g. details view closed): no update
+					deliverNoResult(onNoResult, true);
 				} catch (final Throwable th) {
-					UIUtil.invokeLater(new Runnable() {
-						@Override
-						public void run() {
-							onImage.accept(null);
-						}
-					});
+					if (onNoResult != null) {
+						deliverNoResult(onNoResult, false);
+					} else {
+						UIUtil.invokeLater(new Runnable() {
+							@Override
+							public void run() {
+								onImage.accept(null);
+							}
+						});
+					}
 				} finally {
 					CancellationHandler.reset(context);
 				}
