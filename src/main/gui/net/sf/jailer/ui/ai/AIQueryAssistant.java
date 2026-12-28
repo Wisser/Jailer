@@ -545,13 +545,17 @@ public class AIQueryAssistant {
                     result = fetchAnthropicContextWindow(base, config.model, config.apiKey);
                     break;
                 case OPENROUTER:
-                    result = fetchOpenRouterContextWindow(base, config.model, config.apiKey);
+                    result = fetchModelListContextWindow(base + "/api/v1/models", config.model, config.apiKey);
                     break;
                 case OLLAMA:
                     result = fetchOllamaContextWindow(base, config.model);
                     break;
                 case AIMLAPI:
                     result = fetchAimlApiContextWindow(base, config.model);
+                    break;
+                case TRUSTEDROUTER:
+                    // This model list is public, so no API key is sent with the request.
+                    result = fetchModelListContextWindow(base + "/v1/models?output_modalities=text&view=compact", config.model, null);
                     break;
                 default:
                     break;
@@ -570,8 +574,8 @@ public class AIQueryAssistant {
         return cw.isNumber() ? cw.intValue() : null;
     }
 
-    private static Integer fetchOpenRouterContextWindow(String base, String model, String apiKey) throws IOException {
-        JsonNode resp = getJson(base + "/api/v1/models", apiKey, false);
+    private static Integer fetchModelListContextWindow(String url, String model, String apiKey) throws IOException {
+        JsonNode resp = getJson(url, apiKey, false);
         if (resp == null) return null;
         JsonNode data = resp.path("data");
         if (data.isArray()) {
@@ -832,17 +836,28 @@ public class AIQueryAssistant {
     }
 
     static final String AIMLAPI_HOST = "api.aimlapi.com";
+    static final String TRUSTEDROUTER_HOST = "api.trustedrouter.com";
 
-    // A request that started at the AI/ML API host may only be redirected to that same host,
+    private static final String APP_TITLE = "Jailer";
+
+    static boolean isTrustedRouterHost(String apiUrl) {
+        try {
+            return TRUSTEDROUTER_HOST.equalsIgnoreCase(new URL(apiUrl).getHost());
+        } catch (MalformedURLException e) {
+            return false;
+        }
+    }
+
+    // A request that started at one of these hosts may only be redirected to that same host,
     // so that the API key is never re-sent to a third party. Other endpoints keep their behavior.
     static boolean mayForwardCredentials(String fromUrl, String location) {
         try {
             URL from = new URL(fromUrl);
-            if (!AIMLAPI_HOST.equalsIgnoreCase(from.getHost())) {
+            if (!AIMLAPI_HOST.equalsIgnoreCase(from.getHost()) && !TRUSTEDROUTER_HOST.equalsIgnoreCase(from.getHost())) {
                 return true;
             }
             URL to = new URL(from, location);
-            return AIMLAPI_HOST.equalsIgnoreCase(to.getHost()) && to.getProtocol().equalsIgnoreCase(from.getProtocol());
+            return from.getHost().equalsIgnoreCase(to.getHost()) && to.getProtocol().equalsIgnoreCase(from.getProtocol());
         } catch (MalformedURLException e) {
             return false;
         }
@@ -865,6 +880,9 @@ public class AIQueryAssistant {
                     conn.setRequestProperty("Authorization", "Bearer " + apiKey);
                 }
                 conn.setRequestProperty("User-Agent", "Application");
+                if (isTrustedRouterHost(currentUrl)) {
+                    conn.setRequestProperty("X-Title", APP_TITLE);
+                }
                 conn.setDoOutput(true);
                 conn.setConnectTimeout(15000);
                 conn.setReadTimeout(60000);
@@ -1012,6 +1030,9 @@ public class AIQueryAssistant {
             cmd.add("-H"); cmd.add("anthropic-version: 2023-06-01");
         } else {
             cmd.add("-H"); cmd.add("Authorization: Bearer " + apiKey);
+        }
+        if (isTrustedRouterHost(apiUrl)) {
+            cmd.add("-H"); cmd.add("X-Title: " + APP_TITLE);
         }
         cmd.add("--data-binary"); cmd.add("@-");
         cmd.add(apiUrl);

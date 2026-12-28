@@ -276,6 +276,7 @@ public class AIExtractionModelDialog extends JDialog {
         java.util.Map<AIProviderConfig.ProviderType, String> overrides = new java.util.HashMap<>();
         overrides.put(AIProviderConfig.ProviderType.OPENROUTER, "deepseek/deepseek-r1");
         overrides.put(AIProviderConfig.ProviderType.AIMLAPI, "deepseek/deepseek-r1");
+        overrides.put(AIProviderConfig.ProviderType.TRUSTEDROUTER, "deepseek/deepseek-r1");
         providerPanel.setDefaultModelOverrides(overrides);
         AIProviderConfig initConfig = providerPanel.getConfig();
         omitColumnTypesBox.setSelected(AIQueryAssistant.loadOmitColumnTypes(initConfig, executionContext));
