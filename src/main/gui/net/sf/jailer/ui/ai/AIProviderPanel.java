@@ -60,6 +60,7 @@ public class AIProviderPanel extends JPanel {
     static final String SETTING_MODEL           = "AiModel";
     static final String SETTING_API_KEY_PREFIX  = "AiApiKey_";
     static final String SETTING_MAX_TOKENS      = "AiMaxTokens";
+    private static final String LEGACY_API_KEY  = "aiApiKey";
 
     private static final StringObfuscator STRING_OBFUSCATOR = new StringObfuscator();
 
@@ -266,23 +267,18 @@ public class AIProviderPanel extends JPanel {
         trc.insets = new Insets(4, 0, 2, 0);
         add(testRow, trc);
 
-        ProviderType[] prev = { savedProvider };
         providerCombo.addItemListener(e -> {
             if (e.getStateChange() != ItemEvent.SELECTED) {
                 return;
             }
             ProviderType next = (ProviderType) providerCombo.getSelectedItem();
-            if (urlField.getText().trim().equals(prev[0].defaultApiUrl)) {
-                urlField.setText(next.defaultApiUrl);
-            }
+            // Load the endpoint and model together with the selected provider's key.
+            urlField.setText(savedValue(next, SETTING_API_URL, next.defaultApiUrl));
             urlField.setToolTipText(urlFieldTooltip(next));
-            if (modelField.getText().trim().equals(effectiveDefault(prev[0]))) {
-                modelField.setText(effectiveDefault(next));
-            }
+            modelField.setText(savedValue(next, SETTING_MODEL, effectiveDefault(next)));
             apiKeyLabel.setText(apiKeyLabelText(next));
             String key = loadApiKey(next);
             apiKeyField.setText(key != null ? key : "");
-            prev[0] = next;
             updateSaveButton();
             markConnectionFailed();
         });
@@ -355,9 +351,28 @@ public class AIProviderPanel extends JPanel {
         return defaultModelOverrides.getOrDefault(pt, pt.defaultModel);
     }
 
+    private String savedValue(ProviderType provider, String setting, String fallback) {
+        String name = provider == loadProviderType() ? setting : setting + "_" + provider.name();
+        Object value = UISettings.restore(name);
+        return value instanceof String ? (String) value : fallback;
+    }
+
     /** Persists the current settings to {@link UISettings}. */
     public void saveSettings() {
         AIProviderConfig config = getConfig();
+        // The unqualified fields describe the last saved provider. Preserve only
+        // its saved values, never the draft being edited when the selection changed.
+        ProviderType previous = loadProviderType();
+        Object legacy = UISettings.restore(LEGACY_API_KEY);
+        if (previous != config.providerType && previous.name().equals(UISettings.restore(SETTING_PROVIDER))) {
+            UISettings.store(SETTING_API_URL + "_" + previous.name(), UISettings.restore(SETTING_API_URL));
+            UISettings.store(SETTING_MODEL + "_" + previous.name(), UISettings.restore(SETTING_MODEL));
+            String key = SETTING_API_KEY_PREFIX + previous.name();
+            if (legacy instanceof String && UISettings.restore(key) == null) {
+                UISettings.store(key, legacy);
+            }
+        }
+        if (legacy != null) UISettings.store(LEGACY_API_KEY, null);
         UISettings.store(SETTING_PROVIDER,   config.providerType.name());
         UISettings.store(SETTING_API_URL,    config.apiUrl);
         UISettings.store(SETTING_MODEL,      config.model);
@@ -384,7 +399,8 @@ public class AIProviderPanel extends JPanel {
     }
 
     private void updateTestButton() {
-        testButton.setEnabled(!connectionVerified);
+        ProviderType type = (ProviderType) providerCombo.getSelectedItem();
+        testButton.setEnabled(!connectionVerified && (!type.requiresApiKey || !getApiKey().isEmpty()));
     }
 
     public void markConnectionVerified() {
@@ -442,10 +458,12 @@ public class AIProviderPanel extends JPanel {
 
     private String loadApiKey(ProviderType providerType) {
         Object perProvider = UISettings.restore(SETTING_API_KEY_PREFIX + providerType.name());
-        if (perProvider instanceof String && !((String) perProvider).isEmpty()) {
-            return deobfuscate((String) perProvider);
+        if (perProvider instanceof String) {
+            // An explicit empty value clears the key, even on an upgraded installation.
+            return ((String) perProvider).isEmpty() ? "" : deobfuscate((String) perProvider);
         }
-        Object legacy = UISettings.restore("aiApiKey");
+        if (!providerType.name().equals(UISettings.restore(SETTING_PROVIDER))) return null;
+        Object legacy = UISettings.restore(LEGACY_API_KEY);
         return legacy instanceof String ? deobfuscate((String) legacy) : null;
     }
 
