@@ -15,16 +15,19 @@
  */
 package net.sf.jailer.ui.ai;
 
+import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.awt.event.ItemEvent;
+import java.awt.event.KeyEvent;
 import java.net.URI;
 import java.util.Collections;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiConsumer;
 
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
@@ -71,13 +74,16 @@ public class AIProviderPanel extends JPanel {
     private final JSpinner maxTokensSpinner;
     private final JFormattedTextField maxTokensField;
     private String maxTokensLastText;
-    private final JLabel apiKeyLabel;
     private final JButton saveButton;
     private final JButton testButton;
     private boolean connectionVerified = true;
     private Map<ProviderType, String> defaultModelOverrides = Collections.emptyMap();
 
     public AIProviderPanel() {
+        this(BrowserLauncher::openURL);
+    }
+
+    AIProviderPanel(BiConsumer<URI, Component> openUrl) {
         super(new GridBagLayout());
 
         ProviderType savedProvider = loadProviderType();
@@ -106,7 +112,7 @@ public class AIProviderPanel extends JPanel {
         // 5-column grid:
         //  row 0: Provider [combo]  URL [field, wide x2]
         //  row 1: Model [field]     Max tokens [spinner]  Reset
-        //  row 2: API Key [field, spans cols 1-4]
+        //  row 2: API Key [field and optional link, spans cols 1-4]
         //  row 3: test row (spans all)
 
         GridBagConstraints lc = new GridBagConstraints();
@@ -121,7 +127,7 @@ public class AIProviderPanel extends JPanel {
         
         // row 0
         lc.gridx = 0; lc.gridy = 1; add(new JLabel("Provider"), lc);
-        fc.gridx = 1; fc.gridy = 1; add(providerCombo, fc);
+        fc.gridx = 1; fc.gridy = 1; fc.weightx = 0.25; add(providerCombo, fc);
         lc.gridx = 2; lc.gridy = 1; add(new JLabel("URL"), lc);
         fc.gridx = 3; fc.gridy = 1; fc.gridwidth = 2; fc.weightx = 1.0; add(urlField, fc);
         fc.gridwidth = 1; fc.weightx = 0;
@@ -129,12 +135,16 @@ public class AIProviderPanel extends JPanel {
         // row 1
         lc.gridx = 0; lc.gridy = 2; add(new JLabel("Model"), lc);
         fc.gridx = 1; fc.gridy = 2; add(modelField, fc);
-        lc.gridx = 2; lc.gridy = 2; add(new JLabel("Max. response tokens"), lc);
+        JLabel limitLabel = new JLabel("Max tokens");
+        limitLabel.setLabelFor(maxTokensSpinner);
+        limitLabel.setToolTipText("Maximum number of tokens in the response");
+        lc.gridx = 2; lc.gridy = 2; add(limitLabel, lc);
         GridBagConstraints sc = new GridBagConstraints();
         sc.gridx = 3; sc.gridy = 2; sc.insets = new Insets(2, 0, 2, 8); sc.anchor = GridBagConstraints.WEST;
         add(maxTokensSpinner, sc);
 
-        JButton resetButton = new JButton("Reset to Default");
+        JButton resetButton = new JButton("Reset");
+        resetButton.setToolTipText("Reset this provider to its defaults");
         ImageIcon resetIcon = UIUtil.readImage("/reset_64.png");
         if (resetIcon != null) {
             resetButton.setIcon(UIUtil.scaleIcon(resetButton, resetIcon));
@@ -162,9 +172,18 @@ public class AIProviderPanel extends JPanel {
         add(resetButton, rc);
 
         // row 2
-        apiKeyLabel = new JLabel(apiKeyLabelText(savedProvider));
+        JLabel apiKeyLabel = new JLabel("API Key");
+        apiKeyLabel.setLabelFor(apiKeyField);
         lc.gridx = 0; lc.gridy = 3; add(apiKeyLabel, lc);
-        fc.gridx = 1; fc.gridy = 3; fc.gridwidth = 4; fc.weightx = 1.0; add(apiKeyField, fc);
+        JButton getKey = new JButton("Get API Key");
+        getKey.setMnemonic(KeyEvent.VK_K);
+        getKey.addActionListener(e -> openUrl.accept(URI.create(e.getActionCommand()), this));
+        configureKeyButton(getKey, savedProvider);
+        JPanel keyRow = new JPanel(new BorderLayout(8, 0));
+        keyRow.setOpaque(false);
+        keyRow.add(apiKeyField, BorderLayout.CENTER);
+        keyRow.add(getKey, BorderLayout.EAST);
+        fc.gridx = 1; fc.gridy = 3; fc.gridwidth = 4; fc.weightx = 1.0; add(keyRow, fc);
         fc.gridwidth = 1; fc.weightx = 0;
 
         testButton = new JButton("Test Connection");
@@ -237,13 +256,10 @@ public class AIProviderPanel extends JPanel {
             helpButton.setIcon(UIUtil.scaleIcon(helpButton, helpIcon));
         }
         helpButton.setToolTipText("Open the setup help page in the browser");
-        helpButton.addActionListener(e -> {
-            try {
-                BrowserLauncher.openURL(new URI("https://wisser.github.io/Jailer/openrouter-setup.html"), AIProviderPanel.this);
-            } catch (Exception ex) {
-                UIUtil.showException(AIProviderPanel.this, "Error", ex);
-            }
-        });
+        helpButton.addActionListener(e -> openUrl.accept(URI.create(
+                providerCombo.getSelectedItem() == ProviderType.OPENROUTER
+                        ? "https://wisser.github.io/Jailer/openrouter-setup.html"
+                        : "https://wisser.github.io/Jailer/ai-assistant.html#providers"), this));
 
         JPanel testRowLeft = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 4, 0));
         testRowLeft.setOpaque(false);
@@ -274,9 +290,11 @@ public class AIProviderPanel extends JPanel {
             ProviderType next = (ProviderType) providerCombo.getSelectedItem();
             // Load the endpoint and model together with the selected provider's key.
             urlField.setText(savedValue(next, SETTING_API_URL, next.defaultApiUrl));
+            urlField.setCaretPosition(0);
             urlField.setToolTipText(urlFieldTooltip(next));
             modelField.setText(savedValue(next, SETTING_MODEL, effectiveDefault(next)));
-            apiKeyLabel.setText(apiKeyLabelText(next));
+            modelField.setCaretPosition(0);
+            configureKeyButton(getKey, next);
             String key = loadApiKey(next);
             apiKeyField.setText(key != null ? key : "");
             updateSaveButton();
@@ -302,8 +320,20 @@ public class AIProviderPanel extends JPanel {
         updateTestButton();
     }
 
-    private static String apiKeyLabelText(ProviderType type) {
-        return "API Key";
+    private static void configureKeyButton(JButton button, ProviderType type) {
+        // Only link to known issuers, never to a user-editable API endpoint.
+        String url;
+        switch (type) {
+            case OPENROUTER: url = "https://openrouter.ai/settings/keys"; break;
+            case ANTHROPIC:  url = "https://console.anthropic.com"; break;
+            case AIMLAPI:    url = "https://aimlapi.com/app/keys"; break;
+            case XINDU:      url = "https://xindu.xyz"; break;
+            default:         url = null;
+        }
+        button.setActionCommand(url);
+        button.setToolTipText(url);
+        button.setEnabled(url != null);
+        button.setVisible(url != null);
     }
 
     private static String urlFieldTooltip(ProviderType type) {

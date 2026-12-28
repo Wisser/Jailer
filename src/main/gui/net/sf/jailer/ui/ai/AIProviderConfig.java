@@ -46,6 +46,11 @@ public class AIProviderConfig {
             "AI/ML API",
             "https://api.aimlapi.com/v1/chat/completions",
             "google/gemma-3-27b-it",
+            true),
+        XINDU(
+            "Xindu",
+            "https://xindu.xyz/v1/responses",
+            "gpt-6.3-astra",
             true);
 
         public final String displayName;

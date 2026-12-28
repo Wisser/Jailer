@@ -17,13 +17,18 @@ package net.sf.jailer.ui.ai;
 
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.event.KeyEvent;
 import java.io.File;
 import java.lang.reflect.Field;
+import java.net.URI;
 import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.List;
 
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JPasswordField;
+import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 
 import junit.framework.TestCase;
@@ -168,6 +173,58 @@ public class AIProviderPanelTest extends TestCase {
             assertFalse(test.isEnabled());
             select(panel, ProviderType.OLLAMA);
             assertTrue(test.isEnabled());
+        });
+    }
+
+    public void testKeyAndHelpLinksFollowTheProviderNotTheEndpoint() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            List<URI> opened = new ArrayList<>();
+            AIProviderPanel panel = new AIProviderPanel((uri, parent) -> opened.add(uri));
+            JButton key = button(panel, "Get API Key");
+            JButton help = button(panel, "Help");
+            assertTrue(key.isFocusable());
+            assertEquals(KeyEvent.VK_K, key.getMnemonic());
+            help.doClick(0);
+            key.doClick(0);
+            assertEquals("https://wisser.github.io/Jailer/openrouter-setup.html", opened.get(0).toString());
+            assertEquals("https://openrouter.ai/settings/keys", opened.get(1).toString());
+            select(panel, ProviderType.AIMLAPI);
+            key.doClick(0);
+            assertEquals("https://aimlapi.com/app/keys", opened.get(2).toString());
+            for (ProviderType type : new ProviderType[] {ProviderType.OLLAMA, ProviderType.OPENAI_COMPATIBLE}) {
+                select(panel, type);
+                assertFalse(key.isVisible());
+                assertFalse(key.isEnabled());
+            }
+            select(panel, ProviderType.XINDU);
+            assertTrue(key.isVisible());
+            assertTrue(key.isEnabled());
+            for (Component field : panel.getComponents()) {
+                if (field instanceof JTextField && ((JTextField) field).getText().equals(ProviderType.XINDU.defaultApiUrl)) {
+                    ((JTextField) field).setText(CUSTOM_URL);
+                }
+            }
+            assertEquals(CUSTOM_URL, panel.getConfig().apiUrl);
+            assertEquals(3, opened.size());
+            key.doClick(0);
+            help.doClick(0);
+            assertEquals("https://xindu.xyz", opened.get(3).toString());
+            assertEquals("https://wisser.github.io/Jailer/ai-assistant.html#providers", opened.get(4).toString());
+        });
+    }
+
+    public void testXinduRestoresOnlyItsOwnKeyAndDefaultEndpoint() throws Exception {
+        legacySettings();
+        UISettings.store(AIProviderPanel.SETTING_API_KEY_PREFIX + "XINDU", OBFUSCATOR.encrypt("xindu-key"));
+        SwingUtilities.invokeAndWait(() -> {
+            AIProviderPanel panel = new AIProviderPanel();
+            select(panel, ProviderType.XINDU);
+            assertEquals("xindu-key", panel.getApiKey());
+            assertEquals("https://xindu.xyz/v1/responses", panel.getConfig().apiUrl);
+            assertEquals("gpt-6.3-astra", panel.getConfig().model);
+            select(panel, ProviderType.OPENAI_COMPATIBLE);
+            assertEquals("legacy-key", panel.getApiKey());
+            assertEquals(CUSTOM_URL, panel.getConfig().apiUrl);
         });
     }
 }

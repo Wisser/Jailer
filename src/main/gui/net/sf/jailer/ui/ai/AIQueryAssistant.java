@@ -854,19 +854,25 @@ public class AIQueryAssistant {
 
     static final String AIMLAPI_HOST = "api.aimlapi.com";
 
-    // A request that started at the AI/ML API host may only be redirected to that same host,
-    // so that the API key is never re-sent to a third party. Other endpoints keep their behavior.
+    // Only forward credentials within the original AI/ML API or Xindu origin.
+    // Custom endpoints and the other providers keep their existing redirect policy.
     static boolean mayForwardCredentials(String fromUrl, String location) {
         try {
             URL from = new URL(fromUrl);
-            if (!AIMLAPI_HOST.equalsIgnoreCase(from.getHost())) {
+            if (!AIMLAPI_HOST.equalsIgnoreCase(from.getHost()) && !"xindu.xyz".equalsIgnoreCase(from.getHost())) {
                 return true;
             }
             URL to = new URL(from, location);
-            return AIMLAPI_HOST.equalsIgnoreCase(to.getHost()) && to.getProtocol().equalsIgnoreCase(from.getProtocol());
+            return from.getHost().equalsIgnoreCase(to.getHost())
+                    && from.getProtocol().equalsIgnoreCase(to.getProtocol())
+                    && effectivePort(from) == effectivePort(to);
         } catch (MalformedURLException e) {
             return false;
         }
+    }
+
+    private static int effectivePort(URL url) {
+        return url.getPort() == -1 ? url.getDefaultPort() : url.getPort();
     }
 
     private static JsonNode postWithHttpURLConnection(String apiUrl, String apiKey,
@@ -923,7 +929,7 @@ public class AIQueryAssistant {
                         throw new IOException("Refusing to send the API key to another host on redirect\n  URL: " + currentUrl
                                 + "\n  Location: " + location);
                     }
-                    currentUrl = location;
+                    currentUrl = new URL(conn.getURL(), location).toExternalForm();
                     continue;
                 }
                 byte[] responseBytes;
