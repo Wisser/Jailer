@@ -37,7 +37,8 @@ public class XinduProviderTest extends TestCase {
         assertEquals("gpt-6.3-astra", config.model);
         assertTrue(config.providerType.requiresApiKey);
         assertEquals(4, ProviderType.AIMLAPI.ordinal());
-        assertEquals(5, ProviderType.XINDU.ordinal());
+        assertEquals(5, ProviderType.TRUSTEDROUTER.ordinal());
+        assertEquals(6, ProviderType.XINDU.ordinal());
     }
 
     public void testConnectionUsesTheSelectedEndpoint() throws IOException {

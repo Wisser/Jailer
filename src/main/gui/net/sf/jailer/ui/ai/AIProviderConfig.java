@@ -47,6 +47,11 @@ public class AIProviderConfig {
             "https://api.aimlapi.com/v1/chat/completions",
             "google/gemma-3-27b-it",
             true),
+        TRUSTEDROUTER(
+            "TrustedRouter",
+            "https://api.trustedrouter.com/v1/chat/completions",
+            "google/gemma-3-27b-it",
+            true),
         XINDU(
             "Xindu",
             "https://xindu.xyz/v1/responses",

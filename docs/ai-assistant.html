@@ -239,6 +239,16 @@ SELECT * FROM orders WHERE order_date &gt;= CURRENT_DATE - 30</pre>
 									Default model: <code>google/gemma-3-27b-it</code>.</td>
 								</tr>
 								<tr class="b">
+									<td nowrap><b>TrustedRouter</b></td>
+									<td>Access chat models from many vendors through one OpenAI-compatible endpoint at
+									<a href="https://trustedrouter.com/?utm_source=jailer">trustedrouter.com</a>.
+									Requires an API key from
+									<a href="https://trustedrouter.com/console/api-keys?utm_source=jailer">trustedrouter.com/console/api-keys</a>.
+									Model IDs are listed at
+									<a href="https://api.trustedrouter.com/v1/models">api.trustedrouter.com/v1/models</a>.
+									Default model: <code>google/gemma-3-27b-it</code>.</td>
+								</tr>
+								<tr class="a">
 									<td nowrap><b>Xindu</b></td>
 									<td><a href="https://xindu.xyz">Get an API key</a> and choose a model available to your account.
 									The preset uses <code>gpt-6.3-astra</code> with the Responses API.
@@ -256,7 +266,7 @@ SELECT * FROM orders WHERE order_date &gt;= CURRENT_DATE - 30</pre>
 						in the SQL Console toolbar. Configure:</p>
 
 						<ul>
-							<li><b>Provider</b> - select Anthropic, OpenAI-compatible, OpenRouter, Ollama, AI/ML API, or Xindu.</li>
+							<li><b>Provider</b> - select Anthropic, OpenAI-compatible, OpenRouter, Ollama, AI/ML API, TrustedRouter, or Xindu.</li>
 							<li><b>API URL</b> - use the full endpoint for your model. For OpenAI-compatible services,
 							a URL ending in <code>/responses</code> selects the Responses API.
 							Use <code>/chat/completions</code> for Chat Completions.</li>
