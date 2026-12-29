@@ -28,6 +28,7 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
+import java.util.function.Function;
 
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
@@ -67,6 +68,8 @@ public class AIProviderPanel extends JPanel {
 
     private static final StringObfuscator STRING_OBFUSCATOR = new StringObfuscator();
 
+    private final Function<String, Object> readSetting;
+    private final BiConsumer<String, Object> writeSetting;
     private final JComboBox<ProviderType> providerCombo;
     private final JTextField urlField;
     private final JTextField modelField;
@@ -80,15 +83,18 @@ public class AIProviderPanel extends JPanel {
     private Map<ProviderType, String> defaultModelOverrides = Collections.emptyMap();
 
     public AIProviderPanel() {
-        this(BrowserLauncher::openURL);
+        this(UISettings::restore, UISettings::store, BrowserLauncher::openURL);
     }
 
-    AIProviderPanel(BiConsumer<URI, Component> openUrl) {
+    AIProviderPanel(Function<String, Object> readSetting, BiConsumer<String, Object> writeSetting,
+            BiConsumer<URI, Component> openUrl) {
         super(new GridBagLayout());
+        this.readSetting = readSetting;
+        this.writeSetting = writeSetting;
 
         ProviderType savedProvider = loadProviderType();
-        String savedUrl       = (String) UISettings.restore(SETTING_API_URL);
-        String savedModel     = (String) UISettings.restore(SETTING_MODEL);
+        String savedUrl       = (String) readSetting.apply(SETTING_API_URL);
+        String savedModel     = (String) readSetting.apply(SETTING_MODEL);
         String savedKey       = loadApiKey(savedProvider);
         int    savedMaxTokens = loadMaxTokens();
 
@@ -109,6 +115,29 @@ public class AIProviderPanel extends JPanel {
         maxTokensField.setText(String.valueOf(savedMaxTokens));
         maxTokensField.setColumns(5);
 
+        JButton getKey = new JButton("Get API Key");
+        getKey.setMnemonic(KeyEvent.VK_K);
+        getKey.addActionListener(e -> openUrl.accept(URI.create(e.getActionCommand()), this));
+        configureKeyButton(getKey, savedProvider);
+        saveButton = buttonWithIcon("Save", "/buttonok.png");
+        testButton = buttonWithIcon("Test Connection", "/sync.png");
+        addProviderFields(getKey);
+        addConnectionControls(openUrl);
+        listenForChanges(getKey);
+        updateSaveButton();
+        updateTestButton();
+    }
+
+    private static JButton buttonWithIcon(String text, String resource) {
+        JButton button = new JButton(text);
+        ImageIcon icon = UIUtil.readImage(resource);
+        if (icon != null) {
+            button.setIcon(UIUtil.scaleIcon(button, icon));
+        }
+        return button;
+    }
+
+    private void addProviderFields(JButton getKey) {
         // 5-column grid:
         //  row 0: Provider [combo]  URL [field, wide x2]
         //  row 1: Model [field]     Max tokens [spinner]  Reset
@@ -143,12 +172,8 @@ public class AIProviderPanel extends JPanel {
         sc.gridx = 3; sc.gridy = 2; sc.insets = new Insets(2, 0, 2, 8); sc.anchor = GridBagConstraints.WEST;
         add(maxTokensSpinner, sc);
 
-        JButton resetButton = new JButton("Reset");
+        JButton resetButton = buttonWithIcon("Reset", "/reset_64.png");
         resetButton.setToolTipText("Reset this provider to its defaults");
-        ImageIcon resetIcon = UIUtil.readImage("/reset_64.png");
-        if (resetIcon != null) {
-            resetButton.setIcon(UIUtil.scaleIcon(resetButton, resetIcon));
-        }
         resetButton.addActionListener(e -> {
             int choice = JOptionPane.showConfirmDialog(
                 this,
@@ -175,26 +200,51 @@ public class AIProviderPanel extends JPanel {
         JLabel apiKeyLabel = new JLabel("API Key");
         apiKeyLabel.setLabelFor(apiKeyField);
         lc.gridx = 0; lc.gridy = 3; add(apiKeyLabel, lc);
-        JButton getKey = new JButton("Get API Key");
-        getKey.setMnemonic(KeyEvent.VK_K);
-        getKey.addActionListener(e -> openUrl.accept(URI.create(e.getActionCommand()), this));
-        configureKeyButton(getKey, savedProvider);
         JPanel keyRow = new JPanel(new BorderLayout(8, 0));
         keyRow.setOpaque(false);
         keyRow.add(apiKeyField, BorderLayout.CENTER);
         keyRow.add(getKey, BorderLayout.EAST);
         fc.gridx = 1; fc.gridy = 3; fc.gridwidth = 4; fc.weightx = 1.0; add(keyRow, fc);
-        fc.gridwidth = 1; fc.weightx = 0;
+    }
 
-        testButton = new JButton("Test Connection");
-        ImageIcon testIcon = UIUtil.readImage("/sync.png");
-        if (testIcon != null) {
-            testButton.setIcon(UIUtil.scaleIcon(testButton, testIcon));
-        }
+    private void addConnectionControls(BiConsumer<URI, Component> openUrl) {
         JButton cancelTestButton = new JButton("Cancel");
         cancelTestButton.setVisible(false);
         JLabel testStatusLabel = new JLabel();
 
+        bindConnectionTest(cancelTestButton, testStatusLabel);
+        saveButton.addActionListener(e -> saveSettings());
+        JButton helpButton = buttonWithIcon("Help", "/help.png");
+        helpButton.setToolTipText("Open the setup help page in the browser");
+        helpButton.addActionListener(e -> openUrl.accept(URI.create(
+                providerCombo.getSelectedItem() == ProviderType.OPENROUTER
+                        ? "https://wisser.github.io/Jailer/openrouter-setup.html"
+                        : "https://wisser.github.io/Jailer/ai-assistant.html#providers"), this));
+
+        JPanel testRowLeft = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 4, 0));
+        testRowLeft.setOpaque(false);
+        testRowLeft.add(saveButton);
+        testRowLeft.add(testButton);
+        testRowLeft.add(cancelTestButton);
+        testRowLeft.add(testStatusLabel);
+
+        JPanel testRowRight = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, 4, 0));
+        testRowRight.setOpaque(false);
+        testRowRight.add(helpButton);
+
+        JPanel testRow = new JPanel(new BorderLayout());
+        testRow.setOpaque(false);
+        testRow.add(testRowLeft, BorderLayout.CENTER);
+        testRow.add(testRowRight, BorderLayout.EAST);
+
+        GridBagConstraints trc = new GridBagConstraints();
+        trc.gridx = 0; trc.gridy = 4; trc.gridwidth = 5;
+        trc.fill = GridBagConstraints.HORIZONTAL; trc.weightx = 1.0;
+        trc.insets = new Insets(4, 0, 2, 0);
+        add(testRow, trc);
+    }
+
+    private void bindConnectionTest(JButton cancelTestButton, JLabel testStatusLabel) {
         AtomicReference<Runnable> abortRef = new AtomicReference<>();
         SwingWorker<?,?>[] workerHolder = { null };
 
@@ -240,49 +290,9 @@ public class AIProviderPanel extends JPanel {
             workerHolder[0] = worker;
             worker.execute();
         });
+    }
 
-        saveButton = new JButton("Save");
-        ImageIcon saveIcon = UIUtil.readImage("/buttonok.png");
-        if (saveIcon != null) {
-            saveButton.setIcon(UIUtil.scaleIcon(saveButton, saveIcon));
-        }
-        saveButton.addActionListener(e -> {
-            saveSettings();
-        });
-
-        JButton helpButton = new JButton("Help");
-        ImageIcon helpIcon = UIUtil.readImage("/help.png");
-        if (helpIcon != null) {
-            helpButton.setIcon(UIUtil.scaleIcon(helpButton, helpIcon));
-        }
-        helpButton.setToolTipText("Open the setup help page in the browser");
-        helpButton.addActionListener(e -> openUrl.accept(URI.create(
-                providerCombo.getSelectedItem() == ProviderType.OPENROUTER
-                        ? "https://wisser.github.io/Jailer/openrouter-setup.html"
-                        : "https://wisser.github.io/Jailer/ai-assistant.html#providers"), this));
-
-        JPanel testRowLeft = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 4, 0));
-        testRowLeft.setOpaque(false);
-        testRowLeft.add(saveButton);
-        testRowLeft.add(testButton);
-        testRowLeft.add(cancelTestButton);
-        testRowLeft.add(testStatusLabel);
-
-        JPanel testRowRight = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, 4, 0));
-        testRowRight.setOpaque(false);
-        testRowRight.add(helpButton);
-
-        JPanel testRow = new JPanel(new java.awt.BorderLayout());
-        testRow.setOpaque(false);
-        testRow.add(testRowLeft, java.awt.BorderLayout.CENTER);
-        testRow.add(testRowRight, java.awt.BorderLayout.EAST);
-
-        GridBagConstraints trc = new GridBagConstraints();
-        trc.gridx = 0; trc.gridy = 4; trc.gridwidth = 5;
-        trc.fill = GridBagConstraints.HORIZONTAL; trc.weightx = 1.0;
-        trc.insets = new Insets(4, 0, 2, 0);
-        add(testRow, trc);
-
+    private void listenForChanges(JButton getKey) {
         providerCombo.addItemListener(e -> {
             if (e.getStateChange() != ItemEvent.SELECTED) {
                 return;
@@ -316,8 +326,6 @@ public class AIProviderPanel extends JPanel {
             public void changedUpdate(javax.swing.event.DocumentEvent e) { onMaxTokensTextChanged(); }
         });
         maxTokensSpinner.addChangeListener(e -> { updateSaveButton(); markConnectionFailed(); });
-        updateSaveButton();
-        updateTestButton();
     }
 
     private static void configureKeyButton(JButton button, ProviderType type) {
@@ -327,6 +335,7 @@ public class AIProviderPanel extends JPanel {
             case OPENROUTER: url = "https://openrouter.ai/settings/keys"; break;
             case ANTHROPIC:  url = "https://console.anthropic.com"; break;
             case AIMLAPI:    url = "https://aimlapi.com/app/keys"; break;
+            case TRUSTEDROUTER: url = "https://trustedrouter.com/console/api-keys"; break;
             case XINDU:      url = "https://xindu.xyz"; break;
             default:         url = null;
         }
@@ -370,7 +379,7 @@ public class AIProviderPanel extends JPanel {
         this.defaultModelOverrides = overrides;
         ProviderType current = (ProviderType) providerCombo.getSelectedItem();
         if (current != null && overrides.containsKey(current)) {
-            String savedModel = (String) UISettings.restore(SETTING_MODEL);
+            String savedModel = (String) readSetting.apply(SETTING_MODEL);
             if (savedModel == null) {
                 modelField.setText(overrides.get(current));
             }
@@ -383,7 +392,7 @@ public class AIProviderPanel extends JPanel {
 
     private String savedValue(ProviderType provider, String setting, String fallback) {
         String name = provider == loadProviderType() ? setting : setting + "_" + provider.name();
-        Object value = UISettings.restore(name);
+        Object value = readSetting.apply(name);
         return value instanceof String ? (String) value : fallback;
     }
 
@@ -393,21 +402,21 @@ public class AIProviderPanel extends JPanel {
         // The unqualified fields describe the last saved provider. Preserve only
         // its saved values, never the draft being edited when the selection changed.
         ProviderType previous = loadProviderType();
-        Object legacy = UISettings.restore(LEGACY_API_KEY);
-        if (previous != config.providerType && previous.name().equals(UISettings.restore(SETTING_PROVIDER))) {
-            UISettings.store(SETTING_API_URL + "_" + previous.name(), UISettings.restore(SETTING_API_URL));
-            UISettings.store(SETTING_MODEL + "_" + previous.name(), UISettings.restore(SETTING_MODEL));
+        Object legacy = readSetting.apply(LEGACY_API_KEY);
+        if (previous != config.providerType && previous.name().equals(readSetting.apply(SETTING_PROVIDER))) {
+            writeSetting.accept(SETTING_API_URL + "_" + previous.name(), readSetting.apply(SETTING_API_URL));
+            writeSetting.accept(SETTING_MODEL + "_" + previous.name(), readSetting.apply(SETTING_MODEL));
             String key = SETTING_API_KEY_PREFIX + previous.name();
-            if (legacy instanceof String && UISettings.restore(key) == null) {
-                UISettings.store(key, legacy);
+            if (legacy instanceof String && readSetting.apply(key) == null) {
+                writeSetting.accept(key, legacy);
             }
         }
-        if (legacy != null) UISettings.store(LEGACY_API_KEY, null);
-        UISettings.store(SETTING_PROVIDER,   config.providerType.name());
-        UISettings.store(SETTING_API_URL,    config.apiUrl);
-        UISettings.store(SETTING_MODEL,      config.model);
-        UISettings.store(SETTING_MAX_TOKENS, String.valueOf(config.maxTokens));
-        UISettings.store(SETTING_API_KEY_PREFIX + config.providerType.name(),
+        if (legacy != null) writeSetting.accept(LEGACY_API_KEY, null);
+        writeSetting.accept(SETTING_PROVIDER,   config.providerType.name());
+        writeSetting.accept(SETTING_API_URL,    config.apiUrl);
+        writeSetting.accept(SETTING_MODEL,      config.model);
+        writeSetting.accept(SETTING_MAX_TOKENS, String.valueOf(config.maxTokens));
+        writeSetting.accept(SETTING_API_KEY_PREFIX + config.providerType.name(),
                 STRING_OBFUSCATOR.encrypt(config.apiKey));
         updateSaveButton();
     }
@@ -447,10 +456,10 @@ public class AIProviderPanel extends JPanel {
     private boolean isSaved() {
         ProviderType pt = (ProviderType) providerCombo.getSelectedItem();
         if (pt != loadProviderType()) return false;
-        Object storedUrl = UISettings.restore(SETTING_API_URL);
+        Object storedUrl = readSetting.apply(SETTING_API_URL);
         String expectedUrl = storedUrl instanceof String ? (String) storedUrl : pt.defaultApiUrl;
         if (!urlField.getText().trim().equals(expectedUrl)) return false;
-        Object storedModel = UISettings.restore(SETTING_MODEL);
+        Object storedModel = readSetting.apply(SETTING_MODEL);
         String expectedModel = storedModel instanceof String ? (String) storedModel : pt.defaultModel;
         if (!modelField.getText().trim().equals(expectedModel)) return false;
         try {
@@ -464,7 +473,7 @@ public class AIProviderPanel extends JPanel {
     }
 
     private ProviderType loadProviderType() {
-        Object stored = UISettings.restore(SETTING_PROVIDER);
+        Object stored = readSetting.apply(SETTING_PROVIDER);
         if (stored instanceof String) {
             try {
                 return ProviderType.valueOf((String) stored);
@@ -475,7 +484,7 @@ public class AIProviderPanel extends JPanel {
     }
 
     private int loadMaxTokens() {
-        Object stored = UISettings.restore(SETTING_MAX_TOKENS);
+        Object stored = readSetting.apply(SETTING_MAX_TOKENS);
         if (stored instanceof String) {
             try {
                 int v = Integer.parseInt((String) stored);
@@ -487,13 +496,13 @@ public class AIProviderPanel extends JPanel {
     }
 
     private String loadApiKey(ProviderType providerType) {
-        Object perProvider = UISettings.restore(SETTING_API_KEY_PREFIX + providerType.name());
+        Object perProvider = readSetting.apply(SETTING_API_KEY_PREFIX + providerType.name());
         if (perProvider instanceof String) {
             // An explicit empty value clears the key, even on an upgraded installation.
             return ((String) perProvider).isEmpty() ? "" : deobfuscate((String) perProvider);
         }
-        if (!providerType.name().equals(UISettings.restore(SETTING_PROVIDER))) return null;
-        Object legacy = UISettings.restore(LEGACY_API_KEY);
+        if (!providerType.name().equals(readSetting.apply(SETTING_PROVIDER))) return null;
+        Object legacy = readSetting.apply(LEGACY_API_KEY);
         return legacy instanceof String ? deobfuscate((String) legacy) : null;
     }
 
