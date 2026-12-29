@@ -256,6 +256,16 @@ SELECT * FROM orders WHERE order_date &gt;= CURRENT_DATE - 30</pre>
 									<code>gemini-4-argon</code>, also change <b>API URL</b> to
 									<code>https://xindu.xyz/v1/chat/completions</code>.</td>
 								</tr>
+								<tr class="b">
+									<td nowrap><b>MartLLM</b></td>
+									<td>Access chat models from many makers through one OpenAI-compatible endpoint at
+									<a href="https://martllm.com/?ref=agent:jailer">martllm.com</a>.
+									Requires an API key from
+									<a href="https://martllm.com/signup?ref=agent:jailer&amp;next=/dashboard/keys">martllm.com/dashboard/keys</a>.
+									Model IDs, with their context length and price, are listed at
+									<a href="https://api.martllm.com/v1/models">api.martllm.com/v1/models</a>.
+									Default model: <code>google/gemma-3-27b-it</code>.</td>
+								</tr>
 							</tbody>
 						</table>
 
@@ -266,7 +276,7 @@ SELECT * FROM orders WHERE order_date &gt;= CURRENT_DATE - 30</pre>
 						in the SQL Console toolbar. Configure:</p>
 
 						<ul>
-							<li><b>Provider</b> - select Anthropic, OpenAI-compatible, OpenRouter, Ollama, AI/ML API, TrustedRouter, or Xindu.</li>
+							<li><b>Provider</b> - select Anthropic, OpenAI-compatible, OpenRouter, Ollama, AI/ML API, TrustedRouter, Xindu, or MartLLM.</li>
 							<li><b>API URL</b> - use the full endpoint for your model. For OpenAI-compatible services,
 							a URL ending in <code>/responses</code> selects the Responses API.
 							Use <code>/chat/completions</code> for Chat Completions.</li>

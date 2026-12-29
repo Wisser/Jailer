@@ -56,6 +56,11 @@ public class AIProviderConfig {
             "Xindu",
             "https://xindu.xyz/v1/responses",
             "gpt-6.3-astra",
+            true),
+        MARTLLM(
+            "MartLLM",
+            "https://api.martllm.com/v1/chat/completions",
+            "google/gemma-3-27b-it",
             true);
 
         public final String displayName;

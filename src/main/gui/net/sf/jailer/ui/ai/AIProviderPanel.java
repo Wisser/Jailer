@@ -337,6 +337,7 @@ public class AIProviderPanel extends JPanel {
             case AIMLAPI:    url = "https://aimlapi.com/app/keys"; break;
             case TRUSTEDROUTER: url = "https://trustedrouter.com/console/api-keys"; break;
             case XINDU:      url = "https://xindu.xyz"; break;
+            case MARTLLM:    url = "https://martllm.com/signup?ref=agent:jailer&next=/dashboard/keys"; break;
             default:         url = null;
         }
         button.setActionCommand(url);
