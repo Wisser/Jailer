@@ -46,6 +46,11 @@ public class AIProviderConfig {
             "AI/ML API",
             "https://api.aimlapi.com/v1/chat/completions",
             "google/gemma-3-27b-it",
+            true),
+        TRUSTEDROUTER(
+            "TrustedRouter",
+            "https://api.trustedrouter.com/v1/chat/completions",
+            "google/gemma-3-27b-it",
             true);
 
         public final String displayName;

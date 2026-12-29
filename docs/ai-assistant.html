@@ -238,6 +238,16 @@ SELECT * FROM orders WHERE order_date &gt;= CURRENT_DATE - 30</pre>
 									<a href="https://api.aimlapi.com/v1/models">api.aimlapi.com/v1/models</a>.
 									Default model: <code>google/gemma-3-27b-it</code>.</td>
 								</tr>
+								<tr class="b">
+									<td nowrap><b>TrustedRouter</b></td>
+									<td>Access chat models from many vendors through one OpenAI-compatible endpoint at
+									<a href="https://trustedrouter.com/?utm_source=jailer">trustedrouter.com</a>.
+									Requires an API key from
+									<a href="https://trustedrouter.com/console/api-keys?utm_source=jailer">trustedrouter.com/console/api-keys</a>.
+									Model IDs are listed at
+									<a href="https://api.trustedrouter.com/v1/models">api.trustedrouter.com/v1/models</a>.
+									Default model: <code>google/gemma-3-27b-it</code>.</td>
+								</tr>
 							</tbody>
 						</table>
 
@@ -248,7 +258,7 @@ SELECT * FROM orders WHERE order_date &gt;= CURRENT_DATE - 30</pre>
 						in the SQL Console toolbar. Configure:</p>
 
 						<ul>
-							<li><b>Provider</b> - select Anthropic, OpenAI-compatible, OpenRouter, Ollama, or AI/ML API.</li>
+							<li><b>Provider</b> - select Anthropic, OpenAI-compatible, OpenRouter, Ollama, AI/ML API, or TrustedRouter.</li>
 							<li><b>API URL</b> - pre-filled with the provider default; change only for custom endpoints
 							(e.g. Azure, a local proxy, or a self-hosted OpenRouter mirror).</li>
 							<li><b>API Key</b> - your secret key for the chosen provider. Not required for Ollama.</li>
