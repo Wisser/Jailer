@@ -206,6 +206,23 @@ public class AIProviderPanelTest extends TestCase {
         assertEquals("https://martllm.com/signup?ref=agent:jailer&next=/dashboard/keys", opened.get(0).toString());
     }
 
+    public void testAiapiNetworkUsesItsOwnKeyAndKeyPage() {
+        legacySettings();
+        settings.put(AIProviderPanel.SETTING_API_KEY_PREFIX + "AIAPI_NETWORK", OBFUSCATOR.encrypt("aiapi-network-key"));
+        AIProviderPanel panel = createPanel();
+        select(panel, ProviderType.AIAPI_NETWORK);
+        assertEquals("aiapi-network-key", panel.getApiKey());
+        assertEquals("https://api.aiapi.network/v1/chat/completions", panel.getConfig().apiUrl);
+        assertEquals("deepseek-v4.1-flash-1214", panel.getConfig().model);
+        JButton key = button(panel, "Get API Key");
+        assertTrue(key.isVisible());
+        key.doClick(0);
+        assertEquals("https://aiapi.network/keys", opened.get(0).toString());
+        select(panel, ProviderType.OPENAI_COMPATIBLE);
+        assertEquals("legacy-key", panel.getApiKey());
+        assertEquals(CUSTOM_URL, panel.getConfig().apiUrl);
+    }
+
     public void testXinduRestoresOnlyItsOwnKeyAndDefaultEndpoint() {
         legacySettings();
         settings.put(AIProviderPanel.SETTING_API_KEY_PREFIX + "XINDU", OBFUSCATOR.encrypt("xindu-key"));

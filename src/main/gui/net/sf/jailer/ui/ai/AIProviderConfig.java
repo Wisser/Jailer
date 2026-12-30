@@ -66,6 +66,11 @@ public class AIProviderConfig {
             "Infer",
             "https://infer.flow7.org/v1/chat/completions",
             "infer/claude-sonnet-5-6:low-cost",
+            true),
+        AIAPI_NETWORK(
+            "AI API (aiapi.network)",
+            "https://api.aiapi.network/v1/chat/completions",
+            "deepseek-v4.1-flash-1214",
             true);
 
         public final String displayName;

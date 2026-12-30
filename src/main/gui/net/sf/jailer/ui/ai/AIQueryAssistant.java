@@ -557,6 +557,10 @@ public class AIQueryAssistant {
                     // This model list is public, so no API key is sent with the request.
                     result = fetchModelListContextWindow(base + "/v1/models", config.model, null);
                     break;
+                case AIAPI_NETWORK:
+                    // This model list depends on the key, so it is not public.
+                    result = fetchModelListContextWindow(base + "/v1/models", config.model, config.apiKey);
+                    break;
                 default:
                     break;
             }
@@ -864,6 +868,7 @@ public class AIQueryAssistant {
     static final String TRUSTEDROUTER_HOST = "api.trustedrouter.com";
     static final String MARTLLM_HOST = "api.martllm.com";
     static final String INFER_HOST = "infer.flow7.org";
+    static final String AIAPI_NETWORK_HOST = "api.aiapi.network";
 
     private static final String APP_TITLE = "Jailer";
 
@@ -883,7 +888,16 @@ public class AIQueryAssistant {
         }
     }
 
-    // Only forward credentials within the original AI/ML API, TrustedRouter, Xindu, MartLLM or Infer origin.
+    static boolean isAiapiNetworkHost(String apiUrl) {
+        try {
+            return AIAPI_NETWORK_HOST.equalsIgnoreCase(new URL(apiUrl).getHost());
+        } catch (MalformedURLException e) {
+            return false;
+        }
+    }
+
+    // Only forward credentials within the original AI/ML API, TrustedRouter, Xindu, MartLLM,
+    // Infer or AI API (aiapi.network) origin.
     // Custom endpoints and the other providers keep their existing redirect policy.
     static boolean mayForwardCredentials(String fromUrl, String location) {
         try {
@@ -892,7 +906,8 @@ public class AIQueryAssistant {
                     && !TRUSTEDROUTER_HOST.equalsIgnoreCase(from.getHost())
                     && !"xindu.xyz".equalsIgnoreCase(from.getHost())
                     && !INFER_HOST.equalsIgnoreCase(from.getHost())
-                    && !MARTLLM_HOST.equalsIgnoreCase(from.getHost())) {
+                    && !MARTLLM_HOST.equalsIgnoreCase(from.getHost())
+                    && !AIAPI_NETWORK_HOST.equalsIgnoreCase(from.getHost())) {
                 return true;
             }
             URL to = new URL(from, location);
@@ -925,7 +940,7 @@ public class AIQueryAssistant {
                     conn.setRequestProperty("Authorization", "Bearer " + apiKey);
                 }
                 conn.setRequestProperty("User-Agent", "Application");
-                if (isTrustedRouterHost(currentUrl) || isMartLlmHost(currentUrl)) {
+                if (isTrustedRouterHost(currentUrl) || isMartLlmHost(currentUrl) || isAiapiNetworkHost(currentUrl)) {
                     conn.setRequestProperty("X-Title", APP_TITLE);
                 }
                 conn.setDoOutput(true);
@@ -1083,7 +1098,7 @@ public class AIQueryAssistant {
         } else {
             cmd.add("-H"); cmd.add("Authorization: Bearer " + apiKey);
         }
-        if (isTrustedRouterHost(apiUrl) || isMartLlmHost(apiUrl)) {
+        if (isTrustedRouterHost(apiUrl) || isMartLlmHost(apiUrl) || isAiapiNetworkHost(apiUrl)) {
             cmd.add("-H"); cmd.add("X-Title: " + APP_TITLE);
         }
         cmd.add("--data-binary"); cmd.add("@-");
