@@ -266,6 +266,17 @@ SELECT * FROM orders WHERE order_date &gt;= CURRENT_DATE - 30</pre>
 									<a href="https://api.martllm.com/v1/models">api.martllm.com/v1/models</a>.
 									Default model: <code>google/gemma-3-27b-it</code>.</td>
 								</tr>
+								<tr class="a">
+									<td nowrap><b>Infer</b></td>
+									<td>Access Claude, GPT, Gemini, Grok and other chat models through one OpenAI-compatible endpoint at
+									<a href="https://infer.flow7.org">infer.flow7.org</a>.
+									Requires an API key from
+									<a href="https://infer.flow7.org/app#/keys">infer.flow7.org/app#/keys</a>.
+									A model ID names a model and a route, <code>infer/&lt;model&gt;:&lt;route&gt;</code>, where the route is
+									<code>low-cost</code>, <code>balanced</code>, <code>stable</code> or <code>official</code>;
+									models, routes and prices are listed at <a href="https://infer.flow7.org/models">infer.flow7.org/models</a>.
+									Default model: <code>infer/claude-sonnet-5-6:low-cost</code>.</td>
+								</tr>
 							</tbody>
 						</table>
 
