@@ -196,7 +196,7 @@ SELECT * FROM orders WHERE order_date &gt;= CURRENT_DATE - 30</pre>
                         highlighting exactly what the AI changed: removed lines appear in red, added lines in green.
                         Toggle it on or off at any time; the setting is remembered across sessions.</p>
 
-						<br><h3>Supported AI Providers</h3>
+						<br><h3 id="providers">Supported AI Providers</h3>
 
 						<p>The assistant works with any of the following AI backends:</p>
 
@@ -248,6 +248,14 @@ SELECT * FROM orders WHERE order_date &gt;= CURRENT_DATE - 30</pre>
 									<a href="https://api.trustedrouter.com/v1/models">api.trustedrouter.com/v1/models</a>.
 									Default model: <code>google/gemma-3-27b-it</code>.</td>
 								</tr>
+								<tr class="a">
+									<td nowrap><b>Xindu</b></td>
+									<td><a href="https://xindu.xyz">Get an API key</a> and choose a model available to your account.
+									The preset uses <code>gpt-6.3-astra</code> with the Responses API.
+									For a Chat Completions model such as <code>claude-opus-5-6</code> or
+									<code>gemini-4-argon</code>, also change <b>API URL</b> to
+									<code>https://xindu.xyz/v1/chat/completions</code>.</td>
+								</tr>
 							</tbody>
 						</table>
 
@@ -258,9 +266,10 @@ SELECT * FROM orders WHERE order_date &gt;= CURRENT_DATE - 30</pre>
 						in the SQL Console toolbar. Configure:</p>
 
 						<ul>
-							<li><b>Provider</b> - select Anthropic, OpenAI-compatible, OpenRouter, Ollama, AI/ML API, or TrustedRouter.</li>
-							<li><b>API URL</b> - pre-filled with the provider default; change only for custom endpoints
-							(e.g. Azure, a local proxy, or a self-hosted OpenRouter mirror).</li>
+							<li><b>Provider</b> - select Anthropic, OpenAI-compatible, OpenRouter, Ollama, AI/ML API, TrustedRouter, or Xindu.</li>
+							<li><b>API URL</b> - use the full endpoint for your model. For OpenAI-compatible services,
+							a URL ending in <code>/responses</code> selects the Responses API.
+							Use <code>/chat/completions</code> for Chat Completions.</li>
 							<li><b>API Key</b> - your secret key for the chosen provider. Not required for Ollama.</li>
 							<li><b>Model</b> - the model name to use. Refer to your provider&rsquo;s documentation for
 							available model identifiers.</li>

@@ -212,7 +212,7 @@ public class AIQueryAssistant {
     }
 
     public static void validateConfig(AIProviderConfig config) throws IOException {
-        if (config.apiKey.isEmpty() && config.providerType.requiresApiKey) {
+        if (config.providerType.requiresApiKey && config.apiKey.trim().isEmpty()) {
             throw new IOException("No API key configured. Please enter an API key in the AI Assistant settings.");
         }
     }
@@ -382,10 +382,6 @@ public class AIQueryAssistant {
             }
             if (sb.length() > 0) {
                 return sb.toString().trim();
-            }
-            if ("incomplete".equals(response.path("status").asText())
-                    && "max_output_tokens".equals(response.path("incomplete_details").path("reason").asText())) {
-                throw new IOException("Model response was cut off (max_output_tokens reached). Consider increasing the max tokens limit.");
             }
             throw new IOException("Unexpected response format: empty 'output'. Response: " + response.toString());
         }
@@ -779,12 +775,11 @@ public class AIQueryAssistant {
         }
     }
 
-    // Tries HttpURLConnection first; falls back to curl if the Authorization header
-    // was silently dropped by a proxy (common in corporate environments).
     private static JsonNode post(AIProviderConfig config, ObjectNode body,
             AtomicReference<Runnable> abortRef) throws IOException {
+        validateConfig(config);
         try {
-            return postOnce(config, body, abortRef);
+            return checkResponse(postOnce(config, body, abortRef), config.apiUrl);
         } catch (IOException e) {
             String alternative = alternativeMaxTokensParam(body, e);
             if (alternative == null || Thread.currentThread().isInterrupted()) {
@@ -794,10 +789,36 @@ public class AIQueryAssistant {
             _log.info("Endpoint rejected '" + rejected + "', retrying with '" + alternative + "'");
             ObjectNode retryBody = body.deepCopy();
             retryBody.set(alternative, retryBody.remove(rejected));
-            return postOnce(config, retryBody, abortRef);
+            return checkResponse(postOnce(config, retryBody, abortRef), config.apiUrl);
         }
     }
 
+    // Check the provider result after transport fallback: an HTTP 200 error must not
+    // cause a second POST via curl, and incomplete output may already contain SQL.
+    private static JsonNode checkResponse(JsonNode response, String apiUrl) throws IOException {
+        if (response.hasNonNull("error") || "error".equals(response.path("type").asText())) {
+            JsonNode error = response.hasNonNull("error") ? response.get("error") : response;
+            String msg = error.path("message").asText(error.toString());
+            throw new IOException("API error: " + msg + "\n  URL: " + apiUrl);
+        }
+        String status = response.path("status").asText();
+        if ("incomplete".equals(status) || "failed".equals(status)) {
+            String reason = response.path("incomplete_details").path("reason").asText("");
+            if ("max_output_tokens".equals(reason)) {
+                throw new IOException("Model response was cut off (max_output_tokens reached). Consider increasing the max tokens limit.");
+            }
+            throw new IOException("Model response " + status + (reason.isEmpty() ? "." : ": " + reason));
+        }
+        for (JsonNode item : response.path("output")) {
+            if ("message".equals(item.path("type").asText()) && "incomplete".equals(item.path("status").asText())) {
+                throw new IOException("Model response contains an incomplete message.");
+            }
+        }
+        return response;
+    }
+
+    // Tries HttpURLConnection first; falls back to curl if the Authorization header
+    // was silently dropped by a proxy (common in corporate environments).
     private static JsonNode postOnce(AIProviderConfig config, ObjectNode body,
             AtomicReference<Runnable> abortRef) throws IOException {
         if (Thread.currentThread().isInterrupted()) {
@@ -848,19 +869,27 @@ public class AIQueryAssistant {
         }
     }
 
-    // A request that started at one of these hosts may only be redirected to that same host,
-    // so that the API key is never re-sent to a third party. Other endpoints keep their behavior.
+    // Only forward credentials within the original AI/ML API, TrustedRouter or Xindu origin.
+    // Custom endpoints and the other providers keep their existing redirect policy.
     static boolean mayForwardCredentials(String fromUrl, String location) {
         try {
             URL from = new URL(fromUrl);
-            if (!AIMLAPI_HOST.equalsIgnoreCase(from.getHost()) && !TRUSTEDROUTER_HOST.equalsIgnoreCase(from.getHost())) {
+            if (!AIMLAPI_HOST.equalsIgnoreCase(from.getHost())
+                    && !TRUSTEDROUTER_HOST.equalsIgnoreCase(from.getHost())
+                    && !"xindu.xyz".equalsIgnoreCase(from.getHost())) {
                 return true;
             }
             URL to = new URL(from, location);
-            return from.getHost().equalsIgnoreCase(to.getHost()) && to.getProtocol().equalsIgnoreCase(from.getProtocol());
+            return from.getHost().equalsIgnoreCase(to.getHost())
+                    && from.getProtocol().equalsIgnoreCase(to.getProtocol())
+                    && effectivePort(from) == effectivePort(to);
         } catch (MalformedURLException e) {
             return false;
         }
+    }
+
+    private static int effectivePort(URL url) {
+        return url.getPort() == -1 ? url.getDefaultPort() : url.getPort();
     }
 
     private static JsonNode postWithHttpURLConnection(String apiUrl, String apiKey,
@@ -920,7 +949,7 @@ public class AIQueryAssistant {
                         throw new IOException("Refusing to send the API key to another host on redirect\n  URL: " + currentUrl
                                 + "\n  Location: " + location);
                     }
-                    currentUrl = location;
+                    currentUrl = new URL(conn.getURL(), location).toExternalForm();
                     continue;
                 }
                 byte[] responseBytes;
@@ -971,13 +1000,20 @@ public class AIQueryAssistant {
                         if (payload.equals("[DONE]")) break;
                         try {
                             JsonNode chunk = MAPPER.readTree(payload);
+                            String type = chunk.path("type").asText();
+                            if (chunk.hasNonNull("error") || "error".equals(type)) {
+                                return chunk;
+                            }
                             if (isAnthropic) {
-                                if ("content_block_delta".equals(chunk.path("type").asText())
+                                if ("content_block_delta".equals(type)
                                         && "text_delta".equals(chunk.path("delta").path("type").asText())) {
                                     fullContent.append(chunk.path("delta").path("text").asText(""));
                                 }
                             } else if (isResponsesApi) {
-                                if ("response.output_text.delta".equals(chunk.path("type").asText())) {
+                                if ("response.failed".equals(type) || "response.incomplete".equals(type)) {
+                                    return chunk.path("response");
+                                }
+                                if ("response.output_text.delta".equals(type)) {
                                     fullContent.append(chunk.path("delta").asText(""));
                                 }
                             } else {
@@ -1080,13 +1116,7 @@ public class AIQueryAssistant {
                 throw new IOException("curl error: " + curlErr + "\n  URL: " + apiUrl);
             }
             _log.debug("RESPONSE (curl)\n  Body: {}", new String(responseBytes, StandardCharsets.UTF_8));
-            JsonNode response = MAPPER.readTree(responseBytes);
-            JsonNode errorNode = response.path("error");
-            if (!errorNode.isMissingNode() && !errorNode.isNull()) {
-                String msg = errorNode.path("message").asText(errorNode.toString());
-                throw new IOException("API error: " + msg + "\n  URL: " + apiUrl);
-            }
-            return response;
+            return MAPPER.readTree(responseBytes);
         } catch (InterruptedException e) {
             process.destroy();
             Thread.currentThread().interrupt();
