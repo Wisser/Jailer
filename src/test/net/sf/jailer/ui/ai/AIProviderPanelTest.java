@@ -197,6 +197,15 @@ public class AIProviderPanelTest extends TestCase {
         assertEquals("https://wisser.github.io/Jailer/ai-assistant.html#providers", opened.get(4).toString());
     }
 
+    public void testMartLlmKeyLinkOpensItsKeyPage() {
+        AIProviderPanel panel = createPanel();
+        JButton key = button(panel, "Get API Key");
+        select(panel, ProviderType.MARTLLM);
+        assertTrue(key.isVisible());
+        key.doClick(0);
+        assertEquals("https://martllm.com/signup?ref=agent:jailer&next=/dashboard/keys", opened.get(0).toString());
+    }
+
     public void testXinduRestoresOnlyItsOwnKeyAndDefaultEndpoint() {
         legacySettings();
         settings.put(AIProviderPanel.SETTING_API_KEY_PREFIX + "XINDU", OBFUSCATOR.encrypt("xindu-key"));
