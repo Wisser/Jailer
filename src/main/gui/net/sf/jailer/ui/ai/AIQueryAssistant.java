@@ -863,6 +863,7 @@ public class AIQueryAssistant {
     static final String AIMLAPI_HOST = "api.aimlapi.com";
     static final String TRUSTEDROUTER_HOST = "api.trustedrouter.com";
     static final String MARTLLM_HOST = "api.martllm.com";
+    static final String INFER_HOST = "infer.flow7.org";
 
     private static final String APP_TITLE = "Jailer";
 
@@ -882,7 +883,7 @@ public class AIQueryAssistant {
         }
     }
 
-    // Only forward credentials within the original AI/ML API, TrustedRouter, Xindu or MartLLM origin.
+    // Only forward credentials within the original AI/ML API, TrustedRouter, Xindu, MartLLM or Infer origin.
     // Custom endpoints and the other providers keep their existing redirect policy.
     static boolean mayForwardCredentials(String fromUrl, String location) {
         try {
@@ -890,6 +891,7 @@ public class AIQueryAssistant {
             if (!AIMLAPI_HOST.equalsIgnoreCase(from.getHost())
                     && !TRUSTEDROUTER_HOST.equalsIgnoreCase(from.getHost())
                     && !"xindu.xyz".equalsIgnoreCase(from.getHost())
+                    && !INFER_HOST.equalsIgnoreCase(from.getHost())
                     && !MARTLLM_HOST.equalsIgnoreCase(from.getHost())) {
                 return true;
             }

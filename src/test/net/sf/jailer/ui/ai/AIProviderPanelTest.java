@@ -237,4 +237,23 @@ public class AIProviderPanelTest extends TestCase {
         assertEquals("legacy-key", panel.getApiKey());
         assertEquals(CUSTOM_URL, panel.getConfig().apiUrl);
     }
+
+    public void testInferUsesItsOwnKeyAndKeyPage() {
+        legacySettings();
+        settings.put(AIProviderPanel.SETTING_API_KEY_PREFIX + "INFER", OBFUSCATOR.encrypt("infer-key"));
+        AIProviderPanel panel = createPanel();
+        select(panel, ProviderType.INFER);
+        assertEquals("infer-key", panel.getApiKey());
+        assertEquals("https://infer.flow7.org/v1/chat/completions", panel.getConfig().apiUrl);
+        assertEquals("infer/claude-sonnet-5-6:low-cost", panel.getConfig().model);
+        JButton key = button(panel, "Get API Key");
+        assertTrue(key.isVisible());
+        assertTrue(key.isEnabled());
+        key.doClick(0);
+        assertEquals(1, opened.size());
+        assertEquals("https://infer.flow7.org/app#/keys", opened.get(0).toString());
+        select(panel, ProviderType.OPENAI_COMPATIBLE);
+        assertEquals("legacy-key", panel.getApiKey());
+        assertEquals(CUSTOM_URL, panel.getConfig().apiUrl);
+    }
 }

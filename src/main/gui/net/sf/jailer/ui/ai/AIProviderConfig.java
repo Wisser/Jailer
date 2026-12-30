@@ -61,6 +61,11 @@ public class AIProviderConfig {
             "MartLLM",
             "https://api.martllm.com/v1/chat/completions",
             "google/gemma-3-27b-it",
+            true),
+        INFER(
+            "Infer",
+            "https://infer.flow7.org/v1/chat/completions",
+            "infer/claude-sonnet-5-6:low-cost",
             true);
 
         public final String displayName;
