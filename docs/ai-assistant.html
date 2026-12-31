@@ -277,6 +277,17 @@ SELECT * FROM orders WHERE order_date &gt;= CURRENT_DATE - 30</pre>
 									models, routes and prices are listed at <a href="https://infer.flow7.org/models">infer.flow7.org/models</a>.
 									Default model: <code>infer/claude-sonnet-5-6:low-cost</code>.</td>
 								</tr>
+								<tr class="b">
+									<td nowrap><b>AI API (aiapi.network)</b></td>
+									<td>Access chat models from several labs through one OpenAI-compatible endpoint at
+									<a href="https://aiapi.network">aiapi.network</a>.
+									Requires an API key from
+									<a href="https://aiapi.network/keys">aiapi.network/keys</a>;
+									usage is paid from prepaid credit.
+									Model IDs are listed at
+									<a href="https://aiapi.network/models">aiapi.network/models</a>.
+									Default model: <code>deepseek-v4.1-flash-1214</code>.</td>
+								</tr>
 							</tbody>
 						</table>
 
@@ -287,7 +298,7 @@ SELECT * FROM orders WHERE order_date &gt;= CURRENT_DATE - 30</pre>
 						in the SQL Console toolbar. Configure:</p>
 
 						<ul>
-							<li><b>Provider</b> - select Anthropic, OpenAI-compatible, OpenRouter, Ollama, AI/ML API, TrustedRouter, Xindu, or MartLLM.</li>
+							<li><b>Provider</b> - select Anthropic, OpenAI-compatible, OpenRouter, Ollama, AI/ML API, TrustedRouter, Xindu, MartLLM, or AI API (aiapi.network).</li>
 							<li><b>API URL</b> - use the full endpoint for your model. For OpenAI-compatible services,
 							a URL ending in <code>/responses</code> selects the Responses API.
 							Use <code>/chat/completions</code> for Chat Completions.</li>
