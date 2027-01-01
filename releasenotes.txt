@@ -1,5 +1,6 @@
 17.3.6
   - The heuristic used to determine the type of a blob has been made less resource-intensive.
+  - 3 additional AI providers have been integrated.
   
 17.3.5
   - New "AI/ML API" provider (OpenAI-compatible endpoint https://api.aimlapi.com/v1/chat/completions, Bearer key).
