@@ -340,6 +340,7 @@ public class AIProviderPanel extends JPanel {
             case MARTLLM:    url = "https://martllm.com/signup?ref=agent:jailer&next=/dashboard/keys"; break;
             case INFER:      url = "https://infer.flow7.org/app#/keys"; break;
             case AIAPI_NETWORK: url = "https://aiapi.network/keys"; break;
+            case QUICKSILVERPRO: url = "https://quicksilverpro.io/dashboard/?utm_source=jailer"; break;
             default:         url = null;
         }
         button.setActionCommand(url);
