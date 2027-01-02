@@ -71,6 +71,11 @@ public class AIProviderConfig {
             "AI API (aiapi.network)",
             "https://api.aiapi.network/v1/chat/completions",
             "deepseek-v4.1-flash-1214",
+            true),
+        INFRON(
+            "Infron",
+            "https://llm.onerouter.pro/v1/chat/completions",
+            "openai/gpt-4o-mini",
             true);
 
         public final String displayName;

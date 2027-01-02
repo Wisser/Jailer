@@ -288,6 +288,14 @@ SELECT * FROM orders WHERE order_date &gt;= CURRENT_DATE - 30</pre>
 									<a href="https://aiapi.network/models">aiapi.network/models</a>.
 									Default model: <code>deepseek-v4.1-flash-1214</code>.</td>
 								</tr>
+								<tr class="a">
+									<td nowrap><b>Infron</b></td>
+									<td>Use an <a href="https://infron.ai/dashboard/apiKeys">Infron API key</a>
+									with the <a href="https://infron.ai/docs/frameworks-and-integrations/openai-sdk">Chat Completions endpoint</a>.
+									Choose a chat model from the <a href="https://infron.ai/models">model catalog</a>
+									and keep the provider prefix in the model ID. The default is <code>openai/gpt-4o-mini</code>.
+									Inference is billed to your Infron account.</td>
+								</tr>
 							</tbody>
 						</table>
 
@@ -298,7 +306,7 @@ SELECT * FROM orders WHERE order_date &gt;= CURRENT_DATE - 30</pre>
 						in the SQL Console toolbar. Configure:</p>
 
 						<ul>
-							<li><b>Provider</b> - select Anthropic, OpenAI-compatible, OpenRouter, Ollama, AI/ML API, TrustedRouter, Xindu, MartLLM, or AI API (aiapi.network).</li>
+							<li><b>Provider</b> - select Anthropic, OpenAI-compatible, OpenRouter, Ollama, AI/ML API, TrustedRouter, Xindu, MartLLM, Infer, AI API (aiapi.network), or Infron.</li>
 							<li><b>API URL</b> - use the full endpoint for your model. For OpenAI-compatible services,
 							a URL ending in <code>/responses</code> selects the Responses API.
 							Use <code>/chat/completions</code> for Chat Completions.</li>

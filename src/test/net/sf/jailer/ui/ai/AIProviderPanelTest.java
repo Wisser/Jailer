@@ -206,6 +206,24 @@ public class AIProviderPanelTest extends TestCase {
         assertEquals("https://martllm.com/signup?ref=agent:jailer&next=/dashboard/keys", opened.get(0).toString());
     }
 
+    public void testInfronKeepsItsOwnKeyAndModelPrefix() {
+        legacySettings();
+        settings.put(AIProviderPanel.SETTING_API_KEY_PREFIX + "INFRON", OBFUSCATOR.encrypt("infron-key"));
+        AIProviderPanel panel = createPanel();
+        ProviderType infron = ProviderType.valueOf("INFRON");
+        select(panel, infron);
+        assertEquals(9, ProviderType.AIAPI_NETWORK.ordinal());
+        assertTrue(infron.requiresApiKey);
+        assertEquals("infron-key", panel.getApiKey());
+        assertEquals("https://llm.onerouter.pro/v1/chat/completions", panel.getConfig().apiUrl);
+        assertEquals("openai/gpt-4o-mini", panel.getConfig().model);
+        button(panel, "Get API Key").doClick(0);
+        assertEquals("https://infron.ai/dashboard/apiKeys", opened.get(0).toString());
+        select(panel, ProviderType.OPENAI_COMPATIBLE);
+        assertEquals("legacy-key", panel.getApiKey());
+        assertEquals(CUSTOM_URL, panel.getConfig().apiUrl);
+    }
+
     public void testAiapiNetworkUsesItsOwnKeyAndKeyPage() {
         legacySettings();
         settings.put(AIProviderPanel.SETTING_API_KEY_PREFIX + "AIAPI_NETWORK", OBFUSCATOR.encrypt("aiapi-network-key"));
