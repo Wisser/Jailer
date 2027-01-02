@@ -73,6 +73,7 @@ public class AIQueryAssistant {
 
     private static final Logger _log = LoggerFactory.getLogger("ai_api");
     private static final ObjectMapper MAPPER = new ObjectMapper();
+    static final String INFRON_HOST = "llm.onerouter.pro";
 
     /** Round-robin mock: enable via -Djailer.ai.mock=true or set programmatically. */
     public static volatile boolean MOCK_ENABLED = Boolean.parseBoolean(System.getProperty("jailer.ai.mock"));
@@ -869,7 +870,6 @@ public class AIQueryAssistant {
     static final String TRUSTEDROUTER_HOST = "api.trustedrouter.com";
     static final String MARTLLM_HOST = "api.martllm.com";
     static final String INFER_HOST = "infer.flow7.org";
-    static final String INFRON_HOST = "llm.onerouter.pro";
     static final String AIAPI_NETWORK_HOST = "api.aiapi.network";
 
     private static final String APP_TITLE = "Jailer";
