@@ -21,6 +21,10 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import com.sun.net.httpserver.HttpServer;
 
@@ -59,6 +63,47 @@ public class AIQueryAssistantTest extends TestCase {
     private AIProviderConfig config(ProviderType provider, String path, String key) {
         return new AIProviderConfig(provider, "http://127.0.0.1:" + server.getAddress().getPort() + path,
                 key, "test-model", 100);
+    }
+
+    public void testInfronUsesAPublicCatalogAndAuthenticatesChat() throws IOException {
+        AtomicReference<String> catalogAuth = new AtomicReference<>();
+        AtomicReference<String> chatAuth = new AtomicReference<>();
+        AtomicReference<JsonNode> chat = new AtomicReference<>();
+        server.createContext("/v1/models", exchange -> {
+            catalogAuth.set(exchange.getRequestHeaders().getFirst("Authorization"));
+            byte[] body = ("{\"data\":[{\"id\":\"gpt-4o-mini\",\"context_length\":4096},"
+                    + "{\"id\":\"openai/gpt-4o-mini\",\"context_length\":128000}]}").getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, body.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(body);
+            }
+        });
+        server.createContext("/v1/chat/completions", exchange -> {
+            chatAuth.set(exchange.getRequestHeaders().getFirst("Authorization"));
+            chat.set(new ObjectMapper().readTree(exchange.getRequestBody()));
+            byte[] body = "{\"choices\":[{\"message\":{\"content\":\"OK\"}}]}".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, body.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(body);
+            }
+        });
+        AIProviderConfig config = new AIProviderConfig(ProviderType.valueOf("INFRON"),
+                "http://127.0.0.1:" + server.getAddress().getPort() + "/v1/chat/completions",
+                "test-key", null, 512);
+        assertEquals(Integer.valueOf(128000), AIQueryAssistant.fetchContextWindowTokens(config));
+        assertNull(catalogAuth.get());
+        AIQueryAssistant.testConnection(config, null);
+        assertEquals("Bearer test-key", chatAuth.get());
+        assertEquals("openai/gpt-4o-mini", chat.get().path("model").asText());
+        assertTrue(chat.get().path("messages").isArray());
+    }
+
+    public void testInfronRedirectsStayOnTheOriginalOrigin() {
+        String url = "https://llm.onerouter.pro/v1/chat/completions";
+        assertTrue(AIQueryAssistant.mayForwardCredentials(url, "/v1/chat/completions/"));
+        assertFalse(AIQueryAssistant.mayForwardCredentials(url, "https://other.example/v1/chat/completions"));
+        assertFalse(AIQueryAssistant.mayForwardCredentials(url, "http://llm.onerouter.pro/v1/chat/completions"));
+        assertFalse(AIQueryAssistant.mayForwardCredentials(url, "https://llm.onerouter.pro:8443/v1/chat/completions"));
     }
 
     public void testConnectionRequiresKeyBeforeSending() throws IOException {

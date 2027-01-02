@@ -553,6 +553,7 @@ public class AIQueryAssistant {
                     // This model list is public, so no API key is sent with the request.
                     result = fetchModelListContextWindow(base + "/v1/models?output_modalities=text&view=compact", config.model, null);
                     break;
+                case INFRON:
                 case MARTLLM:
                     // This model list is public, so no API key is sent with the request.
                     result = fetchModelListContextWindow(base + "/v1/models", config.model, null);
@@ -868,6 +869,7 @@ public class AIQueryAssistant {
     static final String TRUSTEDROUTER_HOST = "api.trustedrouter.com";
     static final String MARTLLM_HOST = "api.martllm.com";
     static final String INFER_HOST = "infer.flow7.org";
+    static final String INFRON_HOST = "llm.onerouter.pro";
     static final String AIAPI_NETWORK_HOST = "api.aiapi.network";
 
     private static final String APP_TITLE = "Jailer";
@@ -897,7 +899,7 @@ public class AIQueryAssistant {
     }
 
     // Only forward credentials within the original AI/ML API, TrustedRouter, Xindu, MartLLM,
-    // Infer or AI API (aiapi.network) origin.
+    // Infer, Infron or AI API (aiapi.network) origin.
     // Custom endpoints and the other providers keep their existing redirect policy.
     static boolean mayForwardCredentials(String fromUrl, String location) {
         try {
@@ -906,6 +908,7 @@ public class AIQueryAssistant {
                     && !TRUSTEDROUTER_HOST.equalsIgnoreCase(from.getHost())
                     && !"xindu.xyz".equalsIgnoreCase(from.getHost())
                     && !INFER_HOST.equalsIgnoreCase(from.getHost())
+                    && !INFRON_HOST.equalsIgnoreCase(from.getHost())
                     && !MARTLLM_HOST.equalsIgnoreCase(from.getHost())
                     && !AIAPI_NETWORK_HOST.equalsIgnoreCase(from.getHost())) {
                 return true;
