@@ -223,6 +223,23 @@ public class AIProviderPanelTest extends TestCase {
         assertEquals(CUSTOM_URL, panel.getConfig().apiUrl);
     }
 
+    public void testQuickSilverProUsesItsOwnKeyAndKeyPage() {
+        legacySettings();
+        settings.put(AIProviderPanel.SETTING_API_KEY_PREFIX + "QUICKSILVERPRO", OBFUSCATOR.encrypt("quicksilverpro-key"));
+        AIProviderPanel panel = createPanel();
+        select(panel, ProviderType.QUICKSILVERPRO);
+        assertEquals("quicksilverpro-key", panel.getApiKey());
+        assertEquals("https://api.quicksilverpro.io/v1/chat/completions", panel.getConfig().apiUrl);
+        assertEquals("deepseek-v4.1-flash-1214", panel.getConfig().model);
+        JButton key = button(panel, "Get API Key");
+        assertTrue(key.isVisible());
+        key.doClick(0);
+        assertEquals("https://quicksilverpro.io/dashboard/?utm_source=jailer", opened.get(0).toString());
+        select(panel, ProviderType.OPENAI_COMPATIBLE);
+        assertEquals("legacy-key", panel.getApiKey());
+        assertEquals(CUSTOM_URL, panel.getConfig().apiUrl);
+    }
+
     public void testXinduRestoresOnlyItsOwnKeyAndDefaultEndpoint() {
         legacySettings();
         settings.put(AIProviderPanel.SETTING_API_KEY_PREFIX + "XINDU", OBFUSCATOR.encrypt("xindu-key"));

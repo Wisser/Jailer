@@ -558,7 +558,8 @@ public class AIQueryAssistant {
                     result = fetchModelListContextWindow(base + "/v1/models", config.model, null);
                     break;
                 case AIAPI_NETWORK:
-                    // This model list depends on the key, so it is not public.
+                case QUICKSILVERPRO:
+                    // These model lists depend on the key, so they are not public.
                     result = fetchModelListContextWindow(base + "/v1/models", config.model, config.apiKey);
                     break;
                 default:
@@ -869,6 +870,7 @@ public class AIQueryAssistant {
     static final String MARTLLM_HOST = "api.martllm.com";
     static final String INFER_HOST = "infer.flow7.org";
     static final String AIAPI_NETWORK_HOST = "api.aiapi.network";
+    static final String QUICKSILVERPRO_HOST = "api.quicksilverpro.io";
 
     private static final String APP_TITLE = "Jailer";
 
@@ -897,7 +899,7 @@ public class AIQueryAssistant {
     }
 
     // Only forward credentials within the original AI/ML API, TrustedRouter, Xindu, MartLLM,
-    // Infer or AI API (aiapi.network) origin.
+    // Infer, AI API (aiapi.network) or QuickSilver Pro origin.
     // Custom endpoints and the other providers keep their existing redirect policy.
     static boolean mayForwardCredentials(String fromUrl, String location) {
         try {
@@ -907,7 +909,8 @@ public class AIQueryAssistant {
                     && !"xindu.xyz".equalsIgnoreCase(from.getHost())
                     && !INFER_HOST.equalsIgnoreCase(from.getHost())
                     && !MARTLLM_HOST.equalsIgnoreCase(from.getHost())
-                    && !AIAPI_NETWORK_HOST.equalsIgnoreCase(from.getHost())) {
+                    && !AIAPI_NETWORK_HOST.equalsIgnoreCase(from.getHost())
+                    && !QUICKSILVERPRO_HOST.equalsIgnoreCase(from.getHost())) {
                 return true;
             }
             URL to = new URL(from, location);
